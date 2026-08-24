@@ -7,7 +7,6 @@ import TodaysPlan from "@/components/tiles/TodaysPlan";
 import WeeklyReportTile from "@/components/tiles/WeeklyReportTile";
 import WelcomeTile from "@/components/tiles/WelcomeTile";
 import Button from "@/components/ui/Button";
-import DailyCheckinRecap from "@/components/ui/DailyCheckinRecap";
 import DatePlanRecap from "@/components/ui/DatePlanRecap";
 import Header from "@/components/ui/Header";
 import Loader from "@/components/ui/Loader";
@@ -47,7 +46,7 @@ let hasShownCheckinModalThisSession = false;
 let hasShownWelcomeModalThisSession = false;
 let hasShownWeeklyReportModalThisSession = false;
 
-type MenuOption = "settings" | "checkin" | "date";
+type MenuOption = "settings" | "date";
 
 function getPreviousSundaySaturdayWindow(referenceDate = new Date()) {
   const today = new Date(referenceDate);
@@ -383,8 +382,6 @@ export default function Dashboard() {
     switch (selectedMenu) {
       case "settings":
         return <Settings />;
-      case "checkin":
-        return <DailyCheckinRecap aiSummary={aiSummary} />;
       case "date":
         return selectedDate ? (
           <DatePlanRecap
@@ -480,7 +477,12 @@ export default function Dashboard() {
                 dailyCheckInComplete={dailyCheckInComplete}
                 setDailyCheckInComplete={setDailyCheckInComplete}
                 todaysTasks={todaysTasks}
-                handleDailyCheckinMenuPress={() => handleMenuClick("checkin")}
+                handleDailyCheckinMenuPress={() =>
+                  router.push({
+                    pathname: "/daily-checkin-recap",
+                    params: { aiSummary },
+                  })
+                }
               />
             )}
 

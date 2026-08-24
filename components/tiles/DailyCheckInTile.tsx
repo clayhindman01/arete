@@ -40,9 +40,7 @@ export default function DailyCheckInTile({
       style={[
         styles.card,
         {
-          backgroundColor: dailyCheckInComplete
-            ? "rgba(34, 197, 94, 0.14)"
-            : "rgba(245, 158, 11, 0.08)",
+          backgroundColor: "rgba(245, 158, 11, 0.08)",
         },
       ]}
     >
@@ -51,26 +49,19 @@ export default function DailyCheckInTile({
           style={[
             styles.iconWrap,
             {
-              backgroundColor: dailyCheckInComplete
-                ? "rgba(34, 197, 94, 0.12)"
-                : "rgba(245, 158, 11, 0.12)",
+              backgroundColor: "rgba(245, 158, 11, 0.12)",
             },
           ]}
         >
           <MaterialCommunityIcons
             name="calendar-check"
-            color={dailyCheckInComplete ? "#86EFAC" : "#FCD34D"}
+            color="#FCD34D"
             size={28}
           />
         </View>
 
         <View style={styles.textWrap}>
-          <Text
-            style={[
-              styles.eyebrow,
-              { color: dailyCheckInComplete ? "#86EFAC" : "#FCD34D" },
-            ]}
-          >
+          <Text style={[styles.eyebrow, { color: "#FCD34D" }]}>
             Daily check-in
           </Text>
           <Text style={styles.title}>Set your focus for today</Text>
@@ -89,9 +80,7 @@ export default function DailyCheckInTile({
         style={[
           styles.button,
           {
-            backgroundColor: dailyCheckInComplete
-              ? "rgba(34, 197, 94, 0.6)"
-              : "rgba(245, 158, 11, 0.5)",
+            backgroundColor: "rgba(245, 158, 11, 0.5)",
           },
         ]}
       >

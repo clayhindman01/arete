@@ -9,7 +9,7 @@ import type {
 } from "@/types/PlanGeneration";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useRouter } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -33,18 +33,44 @@ const DAYS: { label: string; value: DaysOfWeek }[] = [
   { label: "S", value: "S" },
 ];
 
+function appendNewTasks(
+  originalPlan: PlanGeneration,
+  editedPlan: PlanGeneration,
+): PlanGeneration {
+  return {
+    ...originalPlan,
+    commitments: originalPlan.commitments.map((commitment, commitmentIndex) => ({
+      ...commitment,
+      routines: commitment.routines.map((routine, routineIndex) => {
+        const editedTasks =
+          editedPlan.commitments[commitmentIndex]?.routines[routineIndex]
+            ?.tasks ?? [];
+        const newTasks = editedTasks.slice(routine.tasks.length);
+
+        return {
+          ...routine,
+          tasks: [...routine.tasks, ...newTasks],
+        };
+      }),
+    })),
+  };
+}
+
 export default function PlanScreen() {
   const router = useRouter();
   const { user } = useProfile();
   const [plan, setPlan] = useState<PlanGeneration | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const originalPlan = useRef<PlanGeneration | null>(null);
 
   useEffect(() => {
     const loadPlan = async () => {
       try {
         const activePlan = await getActivePlan();
-        setPlan(activePlan.plan_json as PlanGeneration);
+        const loadedPlan = activePlan.plan_json as PlanGeneration;
+        originalPlan.current = loadedPlan;
+        setPlan(loadedPlan);
       } catch (error) {
         console.error("Unable to load active plan:", error);
         Alert.alert("Unable to load plan", "Please try again in a moment.");
@@ -159,18 +185,21 @@ export default function PlanScreen() {
   };
 
   const handleSave = async () => {
-    if (!user?.id || !plan) return;
-    if (!plan.goal.title.trim()) {
+    if (!user?.id || !plan || !originalPlan.current) return;
+
+    const planWithNewTasks = appendNewTasks(originalPlan.current, plan);
+
+    if (!planWithNewTasks.goal.title.trim()) {
       Alert.alert("Add a goal", "Your plan needs a goal title.");
       return;
     }
 
-    const hasInvalidTask = plan.commitments.some((commitment) =>
+    const hasInvalidTask = planWithNewTasks.commitments.some((commitment) =>
       commitment.routines.some((routine) =>
         routine.tasks.some((task) => Object.keys(validateTask(task)).length > 0),
       ),
     );
-    const hasUnscheduledRoutine = plan.commitments.some((commitment) =>
+    const hasUnscheduledRoutine = planWithNewTasks.commitments.some((commitment) =>
       commitment.routines.some(
         (routine) => routine.frequency === "weekly" && routine.days_of_week.length === 0,
       ),
@@ -190,7 +219,7 @@ export default function PlanScreen() {
 
     setIsSaving(true);
     try {
-      await saveGeneratedPlan(user.id, plan);
+      await saveGeneratedPlan(user.id, planWithNewTasks);
       Alert.alert("Plan updated", "Your changes are now active.", [
         { text: "Done", onPress: () => router.back() },
       ]);
