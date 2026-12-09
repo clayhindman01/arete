@@ -1,4 +1,6 @@
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { Text, View } from "react-native";
+import { AppColors } from "@/constants/theme";
 import Card from "../ui/Card";
 
 export default function StreakTile({ value = 0 }: { value?: number }) {
@@ -13,36 +15,39 @@ export default function StreakTile({ value = 0 }: { value?: number }) {
     >
       <Text
         style={{
-          color: "#A1A1AA",
-          fontSize: 14,
-          fontWeight: 600,
+          color: AppColors.subtle,
+          fontSize: 10,
+          fontWeight: "700",
           letterSpacing: 1.5,
         }}
       >
-        STREAK
+        CONSISTENCY
       </Text>
       <View
         style={{
           display: "flex",
           flexDirection: "row",
-          gap: 5,
-          justifyContent: "center",
+          gap: 7,
+          justifyContent: "flex-start",
           alignItems: "center",
-          paddingTop: 5,
+          paddingTop: 8,
         }}
       >
+        <MaterialCommunityIcons
+          name="fire"
+          size={20}
+          color={AppColors.accent}
+        />
         <Text
           style={{
-            color: "#71717A",
-            fontSize: 28,
+            color: AppColors.text,
+            fontSize: 26,
             fontWeight: "bold",
           }}
         >
           {value}
         </Text>
-        {/* <Text style={{ color: "#71717A", fontSize: 12, fontWeight: 500 }}>
-          Days
-        </Text> */}
+        <Text style={{ color: AppColors.muted, fontSize: 12 }}>days</Text>
       </View>
     </Card>
   );

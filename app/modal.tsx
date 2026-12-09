@@ -9,7 +9,9 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import Button from "@/components/ui/Button";
 import Loader from "@/components/ui/Loader";
+import { AppColors } from "@/constants/theme";
 import {
   getActivePlan,
   getRecentDailyPlans,
@@ -55,10 +57,12 @@ export default function ModalScreen() {
   const router = useRouter();
   const [report, setReport] = useState<WeeklyReportData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   const loadReport = useCallback(async () => {
     try {
       setLoading(true);
+      setLoadError(false);
       const [currentPlan, recentPlans, checkIns] = await Promise.all([
         getActivePlan().catch(() => null),
         getRecentDailyPlans(),
@@ -125,6 +129,7 @@ export default function ModalScreen() {
     } catch (error) {
       console.error("Failed to load weekly report", error);
       setReport(null);
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -138,11 +143,43 @@ export default function ModalScreen() {
 
   const insightText = useMemo(() => {
     if (!report) return "Your weekly review is ready.";
-    return `You completed ${formatPercent(report.overallCompletionRate)} of your commitments this week.`;
+    return `You completed ${formatPercent(report.overallCompletionRate)} of your planned tasks this week.`;
   }, [report]);
 
-  if (loading || !report) {
+  if (loading) {
     return <Loader />;
+  }
+
+  if (!report) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.unavailableContainer}>
+          <Text style={styles.title}>Weekly review unavailable</Text>
+          <Text style={styles.summary}>
+            {loadError
+              ? "We couldn't load your weekly review. Please try again."
+              : "Your weekly review isn't available right now."}
+          </Text>
+          <Button
+            label="Try again"
+            type="primary"
+            onPress={() => void loadReport()}
+          />
+          <TouchableOpacity
+            onPress={() =>
+              router.push({
+                pathname: "/(tabs)",
+                params: { shouldShowIntro: "false" },
+              })
+            }
+            accessibilityRole="button"
+            accessibilityLabel="Close weekly review"
+          >
+            <Text style={styles.closeText}>Close</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
   }
 
   return (
@@ -173,7 +210,7 @@ export default function ModalScreen() {
             {formatPercent(report.overallCompletionRate)}
           </Text>
           <Text style={styles.primarySubtext}>
-            {report.completedTotal} of {report.plannedTotal} commitments
+            {report.completedTotal} of {report.plannedTotal} tasks
             completed
           </Text>
         </View>
@@ -215,7 +252,7 @@ export default function ModalScreen() {
         </View>
 
         <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Commitment performance</Text>
+          <Text style={styles.sectionTitle}>Task performance</Text>
           {report.bestCommitments.slice(0, 3).map((commitment) => (
             <View key={commitment.title} style={styles.rowItem}>
               <Text style={styles.rowTitle}>{commitment.title}</Text>
@@ -306,15 +343,21 @@ export default function ModalScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: "#09090B",
+    backgroundColor: AppColors.background,
   },
   container: {
     flex: 1,
-    backgroundColor: "#09090B",
+    backgroundColor: AppColors.background,
   },
   content: {
     padding: 16,
     paddingBottom: 32,
+  },
+  unavailableContainer: {
+    flex: 1,
+    justifyContent: "center",
+    padding: 24,
+    gap: 16,
   },
   headerRow: {
     flexDirection: "row",
@@ -323,56 +366,57 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   eyebrow: {
-    color: "#A1A1AA",
+    color: AppColors.accent,
     fontSize: 12,
-    letterSpacing: 2,
+    letterSpacing: 1.5,
+    fontWeight: "700",
     textTransform: "uppercase",
   },
   closeText: {
-    color: "#C4B5FD",
+    color: AppColors.accent,
     fontSize: 14,
     fontWeight: "600",
   },
   title: {
-    color: "#F4F4F5",
+    color: AppColors.text,
     fontSize: 28,
     fontWeight: "700",
     marginBottom: 8,
   },
   summary: {
-    color: "#D4D4D8",
+    color: AppColors.muted,
     fontSize: 16,
     lineHeight: 24,
     marginBottom: 18,
   },
   primaryCard: {
-    backgroundColor: "#111827",
-    borderColor: "#27272A",
+    backgroundColor: AppColors.accentSoft,
+    borderColor: "#3D4539",
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: 22,
     padding: 18,
     marginBottom: 16,
   },
   primaryMetric: {
-    color: "#C4B5FD",
+    color: AppColors.accent,
     fontSize: 36,
     fontWeight: "800",
   },
   primarySubtext: {
-    color: "#A1A1AA",
+    color: AppColors.muted,
     fontSize: 14,
     marginTop: 6,
   },
   sectionCard: {
-    backgroundColor: "#111318",
-    borderColor: "#232833",
+    backgroundColor: AppColors.surface,
+    borderColor: AppColors.border,
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 20,
     padding: 16,
     marginBottom: 14,
   },
   sectionTitle: {
-    color: "#F4F4F5",
+    color: AppColors.text,
     fontSize: 18,
     fontWeight: "700",
     marginBottom: 10,
@@ -389,7 +433,7 @@ const styles = StyleSheet.create({
     minHeight: 84,
   },
   dayLabel: {
-    color: "#A1A1AA",
+    color: AppColors.muted,
     fontSize: 12,
     marginBottom: 8,
   },
@@ -397,27 +441,27 @@ const styles = StyleSheet.create({
     width: "100%",
     height: 10,
     borderRadius: 999,
-    backgroundColor: "#1F2937",
+    backgroundColor: AppColors.surfaceSoft,
     overflow: "hidden",
     marginBottom: 6,
   },
   barFill: {
     height: "100%",
-    backgroundColor: "#8B5CF6",
+    backgroundColor: AppColors.accent,
     borderRadius: 999,
   },
   dayValue: {
-    color: "#E4E4E7",
+    color: AppColors.text,
     fontSize: 11,
   },
   inlineText: {
-    color: "#E4E4E7",
+    color: AppColors.muted,
     fontSize: 14,
     lineHeight: 22,
     marginTop: 8,
   },
   inlineLabel: {
-    color: "#A1A1AA",
+    color: AppColors.subtle,
     fontWeight: "700",
   },
   rowItem: {
@@ -425,26 +469,26 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     paddingVertical: 6,
-    borderBottomColor: "#232833",
+    borderBottomColor: AppColors.border,
     borderBottomWidth: 1,
   },
   rowTitle: {
-    color: "#F4F4F5",
+    color: AppColors.text,
     fontSize: 14,
     fontWeight: "600",
   },
   rowMeta: {
-    color: "#A1A1AA",
+    color: AppColors.muted,
     fontSize: 12,
   },
   bulletText: {
-    color: "#E4E4E7",
+    color: AppColors.text,
     fontSize: 14,
     lineHeight: 22,
     marginBottom: 4,
   },
   focusText: {
-    color: "#F4F4F5",
+    color: AppColors.text,
     fontSize: 15,
     lineHeight: 24,
   },

@@ -1,5 +1,6 @@
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { AppColors } from "@/constants/theme";
 
 type ButtonGroupOption<T> = {
   label: string;
@@ -28,6 +29,9 @@ export default function ButtonGroup<T>({
         {options.map((option) => (
           <TouchableOpacity
             key={String(option.value)}
+            accessibilityRole="button"
+            accessibilityLabel={option.label}
+            accessibilityState={{ selected: value === option.value }}
             style={[
               styles.button,
               value === option.value
@@ -56,39 +60,34 @@ export default function ButtonGroup<T>({
 
 const styles = StyleSheet.create({
   container: {
-    marginVertical: 8,
-  },
-  scrollView: {
-    marginHorizontal: -24,
-    paddingHorizontal: 24,
+    marginVertical: 10,
   },
   buttonContainer: {
-    // flexDirection: "row",
-    gap: 8,
+    gap: 10,
   },
   button: {
-    paddingHorizontal: 16,
-    paddingVertical: 28,
-    borderRadius: 20,
-    borderWidth: 1.5,
+    paddingHorizontal: 18,
+    paddingVertical: 17,
+    borderRadius: 15,
+    borderWidth: 1,
   },
   buttonSelected: {
-    backgroundColor: "#b89b5e",
+    backgroundColor: AppColors.accentSoft,
+    borderColor: AppColors.accent,
   },
   buttonUnselected: {
-    backgroundColor: "transparent",
-    borderColor: "rgba(148,163,184,0.3)",
+    backgroundColor: AppColors.surface,
+    borderColor: AppColors.border,
   },
   buttonText: {
-    fontSize: 14,
-    textAlign: "center",
-    fontWeight: 500,
-    letterSpacing: 1,
+    fontSize: 15,
+    textAlign: "left",
+    fontWeight: "600",
   },
   buttonTextSelected: {
-    color: "#fff",
+    color: AppColors.accent,
   },
   buttonTextUnselected: {
-    color: "#e2e8f0",
+    color: AppColors.muted,
   },
 });

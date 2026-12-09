@@ -1,4 +1,5 @@
 import Loader from "@/components/ui/Loader";
+import { AppColors } from "@/constants/theme";
 import { getCheckinData } from "@/lib/db";
 import { CheckIn } from "@/types/checkIn";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -18,6 +19,7 @@ const difficultyLabels: Record<string, string> = {
   "about-right": "About right",
   difficult: "Difficult",
   "very-difficult": "Very difficult",
+  "didnt-complete": "Didn't complete",
 };
 
 const energyLabels: Record<number, string> = {
@@ -144,8 +146,8 @@ export default function DailyCheckinRecapScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: "#09090B" },
-  container: { flex: 1, backgroundColor: "#09090B" },
+  safeArea: { flex: 1, backgroundColor: AppColors.background },
+  container: { flex: 1, backgroundColor: AppColors.background },
   content: { padding: 16, paddingBottom: 32 },
   headerRow: {
     flexDirection: "row",
@@ -154,24 +156,24 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   eyebrow: {
-    color: "#A1A1AA",
+    color: AppColors.accent,
     fontSize: 12,
     letterSpacing: 2,
     textTransform: "uppercase",
   },
-  closeText: { color: "#FCD34D", fontSize: 14, fontWeight: "600" },
-  title: { color: "#F4F4F5", fontSize: 28, fontWeight: "700", marginBottom: 8 },
-  summary: { color: "#D4D4D8", fontSize: 16, lineHeight: 24, marginBottom: 18 },
+  closeText: { color: AppColors.accent, fontSize: 14, fontWeight: "600" },
+  title: { color: AppColors.text, fontSize: 28, fontWeight: "700", marginBottom: 8 },
+  summary: { color: AppColors.muted, fontSize: 16, lineHeight: 24, marginBottom: 18 },
   primaryCard: {
-    backgroundColor: "#111827",
-    borderColor: "#27272A",
+    backgroundColor: AppColors.accentSoft,
+    borderColor: "#3D4539",
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: 20,
     padding: 18,
     marginBottom: 16,
   },
   primaryLabel: {
-    color: "#FCD34D",
+    color: AppColors.accent,
     fontSize: 12,
     fontWeight: "700",
     letterSpacing: 1.2,
@@ -179,21 +181,21 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   primaryText: {
-    color: "#F4F4F5",
+    color: AppColors.text,
     fontSize: 16,
     fontWeight: "600",
     lineHeight: 24,
   },
   sectionCard: {
-    backgroundColor: "#111318",
-    borderColor: "#232833",
+    backgroundColor: AppColors.surface,
+    borderColor: AppColors.border,
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 20,
     padding: 16,
     marginBottom: 14,
   },
   sectionTitle: {
-    color: "#F4F4F5",
+    color: AppColors.text,
     fontSize: 18,
     fontWeight: "700",
     marginBottom: 12,
@@ -201,13 +203,13 @@ const styles = StyleSheet.create({
   responseRow: { flexDirection: "row", gap: 12 },
   responseItem: { flex: 1 },
   responseLabel: {
-    color: "#A1A1AA",
+    color: AppColors.muted,
     fontSize: 12,
     fontWeight: "700",
     letterSpacing: 0.6,
     textTransform: "uppercase",
     marginBottom: 5,
   },
-  responseValue: { color: "#F4F4F5", fontSize: 16, fontWeight: "600" },
-  detailText: { color: "#E4E4E7", fontSize: 14, lineHeight: 22, marginTop: 10 },
+  responseValue: { color: AppColors.text, fontSize: 16, fontWeight: "600" },
+  detailText: { color: AppColors.muted, fontSize: 14, lineHeight: 22, marginTop: 10 },
 });

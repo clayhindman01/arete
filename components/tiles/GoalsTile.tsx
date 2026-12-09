@@ -1,30 +1,37 @@
 import { Goal } from "@/types/PlanGeneration";
-import { useTheme } from "@react-navigation/native";
+import { AppColors } from "@/constants/theme";
 import { StyleSheet, Text } from "react-native";
 import Card from "../ui/Card";
 
 export default function GoalsTile({ goal }: { goal: Goal }) {
-  const { colors } = useTheme();
-
   return (
     <Card>
-      <Text style={[styles.titleText, { color: colors.text }]}>
-        Goal - {goal?.title || "No goal set"}
+      <Text style={styles.eyebrow}>YOUR GOAL</Text>
+      <Text style={styles.titleText}>
+        {goal?.title || "No goal set"}
       </Text>
-      <Text style={[styles.subText, { color: colors.text }]}>
-        {goal?.description || "No description"}
-      </Text>
+      <Text style={styles.subText}>{goal?.description || "No description"}</Text>
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
+  eyebrow: {
+    color: AppColors.accent,
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1.4,
+  },
   titleText: {
+    color: AppColors.text,
     fontSize: 18,
-    fontWeight: "bold",
+    fontWeight: "700",
+    marginTop: 6,
   },
   subText: {
-    paddingTop: 10,
-    fontSize: 16,
+    color: AppColors.muted,
+    paddingTop: 7,
+    fontSize: 14,
+    lineHeight: 20,
   },
 });

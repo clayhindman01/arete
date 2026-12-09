@@ -1,13 +1,14 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
+import { AppColors } from "@/constants/theme";
 
 export default function ProgressRing({
   size = 56,
   strokeWidth = 6,
   progress = 0,
-  color = "#b89b5e",
-  bgColor = "#1A1D24",
+  color = AppColors.accent,
+  bgColor = AppColors.surfaceSoft,
   text,
 }: {
   size?: number;
@@ -68,8 +69,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   text: {
-    color: "#A1A1AA",
+    color: AppColors.text,
     fontSize: 12,
-    fontWeight: "600",
+    fontWeight: "700",
   },
 });

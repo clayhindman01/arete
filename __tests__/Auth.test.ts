@@ -1,8 +1,13 @@
 import { deleteAccount } from "@/lib/auth";
+import { cancelOwnedReminders } from "@/lib/scheduleNotifications";
 import { supabase } from "@/lib/supabase";
 
 jest.mock("@/lib/analytics", () => ({
   logEvent: jest.fn(),
+}));
+
+jest.mock("@/lib/scheduleNotifications", () => ({
+  cancelOwnedReminders: jest.fn().mockResolvedValue(undefined),
 }));
 
 jest.mock("@/lib/supabase", () => ({
@@ -31,6 +36,7 @@ describe("deleteAccount", () => {
 
     expect(getUser).toHaveBeenCalledTimes(1);
     expect(invoke).toHaveBeenCalledWith("delete-account");
+    expect(cancelOwnedReminders).toHaveBeenCalledTimes(1);
     expect(signOut).toHaveBeenCalledTimes(1);
   });
 });

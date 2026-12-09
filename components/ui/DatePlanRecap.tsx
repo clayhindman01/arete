@@ -1,6 +1,7 @@
 import { getDailyPlan } from "@/lib/db";
 import { getCurrentDateWithTimezoneOffset } from "@/lib/utils";
 import { Tasks } from "@/types/PlanGeneration";
+import { AppColors } from "@/constants/theme";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useEffect, useState } from "react";
 import {
@@ -95,7 +96,7 @@ export default function DatePlanRecap({
           <MaterialCommunityIcons
             name="chevron-left"
             size={32}
-            color="#ecedee"
+            color={AppColors.text}
           />
         </Pressable>
         <Text style={styles.title}>{formattedDate}</Text>
@@ -107,7 +108,7 @@ export default function DatePlanRecap({
           <MaterialCommunityIcons
             name="chevron-right"
             size={32}
-            color="#ecedee"
+            color={AppColors.text}
           />
         </Pressable>
       </View>
@@ -170,7 +171,7 @@ const styles = StyleSheet.create({
     minWidth: 44,
   },
   title: {
-    color: "#ecedee",
+    color: AppColors.text,
     flex: 1,
     fontSize: 24,
     fontWeight: "700",
@@ -178,13 +179,13 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   subtitle: {
-    color: "#A1A1AA",
+    color: AppColors.accent,
     fontSize: 12,
     letterSpacing: 1.5,
     textAlign: "center",
   },
   disclaimer: {
-    color: "#A1A1AA",
+    color: AppColors.muted,
     fontSize: 12,
     lineHeight: 18,
     marginTop: 12,
@@ -194,20 +195,35 @@ const styles = StyleSheet.create({
   taskRow: { alignItems: "center", flexDirection: "row", paddingVertical: 10 },
   status: {
     alignItems: "center",
-    borderColor: "#52525b",
-    borderRadius: 10,
+    borderColor: AppColors.border,
+    borderRadius: 8,
     borderWidth: 1,
     height: 20,
     justifyContent: "center",
     marginRight: 12,
     width: 20,
   },
-  statusComplete: { backgroundColor: "#b89b5e", borderColor: "#b89b5e" },
-  check: { color: "#111318", fontSize: 13, fontWeight: "700" },
-  taskText: { color: "#ecedee", flex: 1, fontSize: 15, letterSpacing: 0.4 },
-  completedText: { color: "#A1A1AA", textDecorationLine: "line-through" },
+  statusComplete: {
+    backgroundColor: AppColors.accent,
+    borderColor: AppColors.accent,
+  },
+  check: {
+    color: AppColors.accentText,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  taskText: {
+    color: AppColors.text,
+    flex: 1,
+    fontSize: 15,
+    letterSpacing: 0.1,
+  },
+  completedText: {
+    color: AppColors.muted,
+    textDecorationLine: "line-through",
+  },
   emptyText: {
-    color: "#A1A1AA",
+    color: AppColors.muted,
     fontSize: 15,
     paddingVertical: 36,
     textAlign: "center",

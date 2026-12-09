@@ -1,6 +1,6 @@
 import { getCalendar } from "@/lib/db";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { useTheme } from "@react-navigation/native";
+import { AppColors } from "@/constants/theme";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -9,7 +9,6 @@ import {
   Text,
   View,
 } from "react-native";
-import { ThemedText } from "../themed-text";
 import Card from "../ui/Card";
 
 export default function HabitTile({
@@ -21,23 +20,7 @@ export default function HabitTile({
   statusOverrides?: Record<string, string>;
   onDatePress?: (date: string) => void;
 }) {
-  const { colors } = useTheme();
-
   const days = ["S", "M", "T", "W", "T", "F", "S"];
-  const monthMap = new Map([
-    [0, "January"],
-    [1, "February"],
-    [2, "March"],
-    [3, "April"],
-    [4, "May"],
-    [5, "June"],
-    [6, "July"],
-    [7, "August"],
-    [8, "September"],
-    [9, "October"],
-    [10, "November"],
-    [11, "December"],
-  ]);
 
   const [viewDate, setViewDate] = useState(() => new Date());
   const [calendarData, setCalendarData] = useState<
@@ -76,6 +59,8 @@ export default function HabitTile({
 
   const month = viewDate.getMonth();
   const year = viewDate.getFullYear();
+  const today = new Date();
+  const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
 
   const firstDayOfMonth = new Date(year, month, 1);
   const lastDayOfMonth = new Date(year, month + 1, 0);
@@ -116,6 +101,7 @@ export default function HabitTile({
       return {
         day: dayNumber,
         status,
+        isToday: dateKey === todayKey,
       };
     },
   );
@@ -200,42 +186,63 @@ export default function HabitTile({
   if (isLoading && isInitialLoad) {
     return (
       <Card style={styles.container}>
-        <ActivityIndicator />
+        <ActivityIndicator color={AppColors.accent} />
       </Card>
     );
   }
 
   return (
     <Card style={styles.container}>
-      <Pressable style={styles.navigationChevron} onPress={goToPreviousMonth}>
-        <MaterialCommunityIcons
-          name="chevron-left"
-          size={50}
-          color={colors.text}
-        />
-      </Pressable>
-      <View>
+      <View style={styles.heading}>
         <View>
-          {/* <Text style={styles.titleText}> */}
-          <ThemedText
-            style={{ textAlign: "center", marginBottom: 8 }}
-            type="subtitle"
-          >{`${monthMap.get(month)?.toUpperCase()} ${year.toString()}`}</ThemedText>
-
-          {/* </Text> */}
+          <Text style={styles.eyebrow}>CONSISTENCY</Text>
+          <Text style={styles.monthTitle}>
+            {viewDate.toLocaleDateString("en-US", { month: "long" })} {year}
+          </Text>
         </View>
-        <View style={styles.headerContainer}>
+        <View style={styles.navigation}>
+          <Pressable
+            style={styles.navigationButton}
+            onPress={goToPreviousMonth}
+            accessibilityRole="button"
+            accessibilityLabel="Previous month"
+            hitSlop={6}
+          >
+            <MaterialCommunityIcons
+              name="chevron-left"
+              size={20}
+              color={AppColors.text}
+            />
+          </Pressable>
+          <Pressable
+            style={styles.navigationButton}
+            onPress={goToNextMonth}
+            accessibilityRole="button"
+            accessibilityLabel="Next month"
+            hitSlop={6}
+          >
+            <MaterialCommunityIcons
+              name="chevron-right"
+              size={20}
+              color={AppColors.text}
+            />
+          </Pressable>
+        </View>
+      </View>
+      <View style={styles.grid}>
+        <View style={styles.weekRow}>
           {days.map((day, index) => (
             <DayText day={day} key={index} />
           ))}
         </View>
         {weeks.map((week, weekIndex) => (
-          <View style={styles.headerContainer} key={weekIndex}>
+          <View style={styles.weekRow} key={weekIndex}>
             {week.map((day, dayIndex) => (
               <HabitBox
                 key={`${weekIndex}-${dayIndex}`}
                 day={day?.day ?? null}
                 status={day?.status}
+                isToday={day?.isToday}
                 date={
                   day?.day
                     ? `${year}-${String(month + 1).padStart(2, "0")}-${String(day.day).padStart(2, "0")}`
@@ -247,34 +254,55 @@ export default function HabitTile({
           </View>
         ))}
       </View>
-      <Pressable style={styles.navigationChevron} onPress={goToNextMonth}>
-        <MaterialCommunityIcons
-          name="chevron-right"
-          size={50}
-          color={colors.text}
-        />
-      </Pressable>
+      <View style={styles.legend}>
+        <LegendItem color={AppColors.accent} label="Complete" />
+        <LegendItem color={AppColors.accentSoft} label="In progress" outlined />
+        <LegendItem color={AppColors.surfaceSoft} label="No activity" />
+      </View>
     </Card>
   );
 }
 
 const DayText = ({ day }: { day: string }) => {
   return (
-    <View style={{ width: 25, alignItems: "center" }}>
-      <Text style={{ color: "#A1A1AA", textAlign: "center" }}>{day}</Text>
+    <View style={styles.dayHeader}>
+      <Text style={styles.dayHeaderText}>{day}</Text>
     </View>
   );
 };
+
+const LegendItem = ({
+  color,
+  label,
+  outlined = false,
+}: {
+  color: string;
+  label: string;
+  outlined?: boolean;
+}) => (
+  <View style={styles.legendItem}>
+    <View
+      style={[
+        styles.legendSwatch,
+        { backgroundColor: color },
+        outlined && styles.legendSwatchOutlined,
+      ]}
+    />
+    <Text style={styles.legendText}>{label}</Text>
+  </View>
+);
 
 const HabitBox = ({
   day,
   status = "none",
   date,
+  isToday = false,
   onPress,
 }: {
   day?: number | null;
   status?: string;
   date?: string;
+  isToday?: boolean;
   onPress?: (date: string) => void;
 }) => {
   const isVisibleDay = day !== null && day !== undefined;
@@ -290,14 +318,21 @@ const HabitBox = ({
         isVisibleDay && styles.dayVisible,
         isVisibleDay && isComplete && styles.complete,
         isVisibleDay && isPartial && styles.partial,
+        isToday && styles.today,
       ]}
+      accessibilityRole={date && onPress ? "button" : undefined}
+      accessibilityLabel={
+        date
+          ? `${date}, ${isComplete ? "complete" : isPartial ? "in progress" : "no activity"}`
+          : undefined
+      }
     >
       {isVisibleDay ? (
         <Text
           style={[
             styles.dayText,
-            isComplete && styles.darkText,
-            isPartial && styles.darkText,
+            isComplete && styles.completeText,
+            isPartial && styles.partialText,
           ]}
         >
           {day}
@@ -310,58 +345,118 @@ const HabitBox = ({
 const styles = StyleSheet.create({
   container: {
     width: "100%",
-    display: "flex",
+    padding: 18,
+  },
+  heading: {
     flexDirection: "row",
-    minHeight: 200,
-  },
-  titleText: {
-    fontSize: 14,
-    fontWeight: 700,
-    paddingBottom: 5,
-    letterSpacing: 1,
-    color: "#E6EEF8",
-    textAlign: "center",
-  },
-  headerContainer: {
-    gap: 3,
-    display: "flex",
-    flexDirection: "row",
-    justifyContent: "center",
+    justifyContent: "space-between",
     alignItems: "center",
-    paddingBottom: 3,
+    marginBottom: 17,
   },
-  habitBox: {
-    display: "flex",
-    justifyContent: "center",
-    alignItems: "center",
-    height: 25,
-    width: 25,
-    borderRadius: 3,
-  },
-  dayVisible: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#A1A1AA",
-  },
-  complete: {
-    backgroundColor: "rgba(34, 197, 94, 0.7)",
-    borderColor: "#111318",
-  },
-  partial: {
-    backgroundColor: "#b89b5e",
-    borderColor: "#111318",
-  },
-  dayText: {
-    color: "#A1A1AA",
+  eyebrow: {
+    color: AppColors.accent,
     fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1.4,
+  },
+  monthTitle: {
+    color: AppColors.text,
+    fontSize: 18,
+    fontWeight: "700",
+    marginTop: 4,
+  },
+  navigation: {
+    flexDirection: "row",
+    gap: 7,
+  },
+  navigationButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    backgroundColor: AppColors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: AppColors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  grid: {
+    gap: 7,
+  },
+  weekRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 4,
+  },
+  dayHeader: {
+    flex: 1,
+    height: 22,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dayHeaderText: {
+    color: AppColors.subtle,
+    fontSize: 11,
     fontWeight: "600",
   },
-  darkText: {
-    color: "#111318",
-  },
-  navigationChevron: {
-    display: "flex",
+  habitBox: {
+    flex: 1,
+    aspectRatio: 1,
+    maxWidth: 42,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-    padding: 25,
+  },
+  dayVisible: {
+    backgroundColor: AppColors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: AppColors.border,
+  },
+  complete: {
+    backgroundColor: AppColors.accent,
+    borderColor: AppColors.accent,
+  },
+  partial: {
+    backgroundColor: AppColors.accentSoft,
+    borderColor: "#4A5545",
+  },
+  dayText: {
+    color: AppColors.muted,
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  completeText: {
+    color: AppColors.accentText,
+  },
+  partialText: {
+    color: AppColors.accent,
+  },
+  today: {
+    borderWidth: 1.5,
+    borderColor: AppColors.accentStrong,
+  },
+  legend: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 17,
+    gap: 6,
+  },
+  legendItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  legendSwatch: {
+    width: 9,
+    height: 9,
+    borderRadius: 3,
+  },
+  legendSwatchOutlined: {
+    borderWidth: 1,
+    borderColor: "#4A5545",
+  },
+  legendText: {
+    color: AppColors.subtle,
+    fontSize: 10,
   },
 });

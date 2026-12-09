@@ -1,6 +1,7 @@
 import { Session } from "@supabase/supabase-js";
 import { useEffect, useState } from "react";
 import { logEvent } from "./analytics";
+import { cancelOwnedReminders } from "./scheduleNotifications";
 import { supabase } from "./supabase";
 
 export async function signUp(email: string, password: string) {
@@ -30,6 +31,7 @@ export async function signIn(email: string, password: string) {
 }
 
 export async function signOut() {
+  await cancelOwnedReminders();
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
 }

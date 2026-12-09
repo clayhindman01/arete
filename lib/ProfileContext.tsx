@@ -1,6 +1,7 @@
 "use client";
 
 import { getProfile } from "@/lib/db";
+import { cancelRemindersForOtherAccounts } from "@/lib/scheduleNotifications";
 import { supabase } from "@/lib/supabase";
 import type { Profile as BaseProfile } from "@/types/profile";
 import { Session, User } from "@supabase/supabase-js";
@@ -68,6 +69,14 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       throw error;
     }
   }, []);
+
+  useEffect(() => {
+    if (!loading) {
+      void cancelRemindersForOtherAccounts(session?.user?.id).catch((error) =>
+        console.error("Could not clear reminders for other accounts", error),
+      );
+    }
+  }, [loading, session]);
 
   useEffect(() => {
     let mounted = true;

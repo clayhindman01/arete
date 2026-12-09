@@ -1,5 +1,6 @@
 import { ThemedText } from "@/components/themed-text";
 import Card from "@/components/ui/Card";
+import { AppColors } from "@/constants/theme";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import React, { useEffect, useRef } from "react";
 import {
@@ -85,7 +86,11 @@ export default function Modal({
                   hitSlop={{ top: 10, left: 10, right: 10, bottom: 10 }}
                 >
                   <View style={styles.closeIconBackground}>
-                    <MaterialIcons name="close" size={18} color="#A1A1AA" />
+                    <MaterialIcons
+                      name="close"
+                      size={18}
+                      color={AppColors.muted}
+                    />
                   </View>
                 </TouchableOpacity>
               )}
@@ -102,7 +107,7 @@ export default function Modal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.6)",
+    backgroundColor: "rgba(3, 7, 4, 0.72)",
     position: "absolute",
     top: 0,
     right: 0,
@@ -123,9 +128,9 @@ const styles = StyleSheet.create({
   },
   cardOverride: {
     padding: 18,
-    borderRadius: 12,
-    backgroundColor: "#111318",
-    borderColor: "#232833",
+    borderRadius: 22,
+    backgroundColor: AppColors.surface,
+    borderColor: AppColors.border,
   },
   headerRow: {
     flexDirection: "row",
@@ -150,7 +155,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.03)",
+    backgroundColor: AppColors.surfaceRaised,
   },
   content: {
     marginTop: 6,

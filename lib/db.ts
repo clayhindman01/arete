@@ -1,4 +1,5 @@
 import { CheckInValue } from "@/app/(tabs)/CheckIn";
+import type { AdaptivePlan } from "@/lib/adaptivePlan";
 import {
     Commitments,
     PlanGeneration,
@@ -87,6 +88,36 @@ export async function getActivePlan() {
   if (error) throw error;
 
   return data;
+}
+
+export async function updateRecurringPlan(
+  planId: string,
+  original: PlanGeneration,
+  updated: PlanGeneration,
+) {
+  const user = await getUser();
+  const { data, error } = await supabase
+    .from("ai_plans")
+    .update({ plan_json: updated })
+    .eq("id", planId)
+    .eq("user_id", user.id)
+    .eq("active", true)
+    .eq("plan_json", JSON.stringify(original))
+    .select("id")
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) {
+    const { data: alreadyUpdated, error: readError } = await supabase
+      .from("ai_plans")
+      .select("id")
+      .eq("id", planId)
+      .eq("user_id", user.id)
+      .eq("active", true)
+      .eq("plan_json", JSON.stringify(updated))
+      .maybeSingle();
+    if (readError) throw readError;
+    if (!alreadyUpdated) throw new Error("The recurring plan changed. Please restart the check-in.");
+  }
 }
 
 export async function saveGeneratedPlan(userId: string, plan: PlanGeneration) {
@@ -328,7 +359,7 @@ export async function toggleTask(taskId: string, completed: boolean) {
     .from("daily_tasks")
     .update({
       completed,
-      completed_at: completed ? getCurrentDateWithTimezoneOffset() : null,
+      completed_at: completed ? getCurrentDateTimeWithTimezoneOffset() : null,
     })
     .eq("id", taskId)
     .select()
@@ -336,31 +367,31 @@ export async function toggleTask(taskId: string, completed: boolean) {
 }
 
 export async function saveAdaptiveDailyPlan(
-  aiPlan: {
-    summary: string;
-    tasks: any[];
-  },
+  aiPlan: Pick<AdaptivePlan, "summary" | "tasks">,
   userId: string,
 ) {
   console.log("saveAdaptiveDailyPlan userId", aiPlan, userId);
 
   // 1. Close current plan
 
-  const { data: currentPlan } = await supabase
+  const { data: currentPlan, error: currentPlanError } = await supabase
     .from("daily_plans")
     .select("id")
     .eq("user_id", userId)
     .eq("plan_date", getCurrentDateWithTimezoneOffset())
     .eq("is_current", true)
-    .single();
+    .maybeSingle();
+
+  if (currentPlanError) throw currentPlanError;
 
   if (currentPlan) {
-    await supabase
+    const { error } = await supabase
       .from("daily_plans")
       .update({
         is_current: false,
       })
       .eq("id", currentPlan.id);
+    if (error) throw error;
   }
 
   // 2. Create new plan version
@@ -387,7 +418,7 @@ export async function saveAdaptiveDailyPlan(
       description: task.description,
       estimated_minutes: task.estimated_minutes,
       completed: task.completed ?? false,
-      completed_at: task.completed ? getCurrentDateWithTimezoneOffset() : null,
+      completed_at: task.completed ? (task.completed_at ?? getCurrentDateTimeWithTimezoneOffset()) : null,
       sort_order: index,
     })),
   );
@@ -544,6 +575,8 @@ export async function getRecentDailyPlans(userId?: string) {
     ...plan,
     daily_tasks: (plan.daily_tasks ?? []).map((task) => ({
       title: task.title,
+      description: task.description,
+      estimated_minutes: task.estimated_minutes,
       completed: Boolean(task.completed),
     })),
   }));

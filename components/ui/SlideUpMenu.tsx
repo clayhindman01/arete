@@ -1,4 +1,5 @@
 import React, { ReactNode, useEffect, useRef } from "react";
+import { AppColors } from "@/constants/theme";
 import {
     Animated,
     Dimensions,
@@ -111,7 +112,7 @@ const styles = StyleSheet.create({
   overlay: {
     flex: 1,
     justifyContent: "flex-end",
-    backgroundColor: "rgba(5, 7, 12, 0.65)",
+    backgroundColor: "rgba(3, 7, 4, 0.72)",
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
@@ -120,11 +121,11 @@ const styles = StyleSheet.create({
     width: "100%",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    backgroundColor: "#111318",
+    backgroundColor: AppColors.surface,
     paddingHorizontal: 18,
     paddingBottom: 24,
     borderWidth: 1,
-    borderColor: "#232833",
+    borderColor: AppColors.border,
   },
   dragArea: {
     alignItems: "center",
@@ -135,6 +136,6 @@ const styles = StyleSheet.create({
     width: 48,
     height: 5,
     borderRadius: 999,
-    backgroundColor: "#4b5563",
+    backgroundColor: AppColors.subtle,
   },
 });

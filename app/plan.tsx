@@ -1,15 +1,17 @@
 import Button from "@/components/ui/Button";
 import Loader from "@/components/ui/Loader";
+import TaskReview, { AddTaskButton } from "@/components/ui/TaskReview";
 import { getActivePlan, saveGeneratedPlan } from "@/lib/db";
 import { useProfile } from "@/lib/ProfileContext";
-import { validateTask } from "@/lib/taskValidation";
+import { TaskValidationErrors, validateTask } from "@/lib/taskValidation";
+import { AppColors } from "@/constants/theme";
 import type {
   DaysOfWeek,
   PlanGeneration,
 } from "@/types/PlanGeneration";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useRouter } from "expo-router";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -33,43 +35,20 @@ const DAYS: { label: string; value: DaysOfWeek }[] = [
   { label: "S", value: "S" },
 ];
 
-function appendNewTasks(
-  originalPlan: PlanGeneration,
-  editedPlan: PlanGeneration,
-): PlanGeneration {
-  return {
-    ...originalPlan,
-    commitments: originalPlan.commitments.map((commitment, commitmentIndex) => ({
-      ...commitment,
-      routines: commitment.routines.map((routine, routineIndex) => {
-        const editedTasks =
-          editedPlan.commitments[commitmentIndex]?.routines[routineIndex]
-            ?.tasks ?? [];
-        const newTasks = editedTasks.slice(routine.tasks.length);
-
-        return {
-          ...routine,
-          tasks: [...routine.tasks, ...newTasks],
-        };
-      }),
-    })),
-  };
-}
-
 export default function PlanScreen() {
   const router = useRouter();
   const { user } = useProfile();
   const [plan, setPlan] = useState<PlanGeneration | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const originalPlan = useRef<PlanGeneration | null>(null);
+  const [editingTaskKey, setEditingTaskKey] = useState<string | null>(null);
+  const [taskErrors, setTaskErrors] = useState<Record<string, TaskValidationErrors>>({});
 
   useEffect(() => {
     const loadPlan = async () => {
       try {
         const activePlan = await getActivePlan();
         const loadedPlan = activePlan.plan_json as PlanGeneration;
-        originalPlan.current = loadedPlan;
         setPlan(loadedPlan);
       } catch (error) {
         console.error("Unable to load active plan:", error);
@@ -153,9 +132,12 @@ export default function PlanScreen() {
   };
 
   const addTask = (commitmentIndex: number, routineIndex: number) => {
+    const tasks = plan?.commitments[commitmentIndex]?.routines[routineIndex]?.tasks;
+    if (!tasks) return;
+
     updateRoutine(commitmentIndex, routineIndex, {
       tasks: [
-        ...(plan?.commitments[commitmentIndex]?.routines[routineIndex]?.tasks ?? []),
+        ...tasks,
         {
           title: "",
           description: "",
@@ -165,6 +147,7 @@ export default function PlanScreen() {
         },
       ],
     });
+    setEditingTaskKey(`${commitmentIndex}-${routineIndex}-${tasks.length}`);
   };
 
   const toggleDay = (
@@ -185,21 +168,19 @@ export default function PlanScreen() {
   };
 
   const handleSave = async () => {
-    if (!user?.id || !plan || !originalPlan.current) return;
+    if (!user?.id || !plan) return;
 
-    const planWithNewTasks = appendNewTasks(originalPlan.current, plan);
-
-    if (!planWithNewTasks.goal.title.trim()) {
+    if (!plan.goal.title.trim()) {
       Alert.alert("Add a goal", "Your plan needs a goal title.");
       return;
     }
 
-    const hasInvalidTask = planWithNewTasks.commitments.some((commitment) =>
+    const hasInvalidTask = plan.commitments.some((commitment) =>
       commitment.routines.some((routine) =>
         routine.tasks.some((task) => Object.keys(validateTask(task)).length > 0),
       ),
     );
-    const hasUnscheduledRoutine = planWithNewTasks.commitments.some((commitment) =>
+    const hasUnscheduledRoutine = plan.commitments.some((commitment) =>
       commitment.routines.some(
         (routine) => routine.frequency === "weekly" && routine.days_of_week.length === 0,
       ),
@@ -219,7 +200,7 @@ export default function PlanScreen() {
 
     setIsSaving(true);
     try {
-      await saveGeneratedPlan(user.id, planWithNewTasks);
+      await saveGeneratedPlan(user.id, plan);
       Alert.alert("Plan updated", "Your changes are now active.", [
         { text: "Done", onPress: () => router.back() },
       ]);
@@ -234,13 +215,17 @@ export default function PlanScreen() {
   const handleCreateNewPlan = () => {
     Alert.alert(
       "Create a new goal?",
-      "Creating a new goal will discard your current goal and plan.",
+      "Creating a new goal will discard your current goal and plan, and override today's tasks with tasks from the new goal.",
       [
         { text: "Cancel", style: "cancel" },
         {
           text: "Continue",
           style: "destructive",
-          onPress: () => router.push("/(onboarding)/Onboarding"),
+          onPress: () =>
+            router.push({
+              pathname: "/(onboarding)/Onboarding",
+              params: { replaceTodayTasks: "true" },
+            }),
         },
       ],
     );
@@ -257,7 +242,11 @@ export default function PlanScreen() {
           accessibilityLabel="Go back"
           style={styles.backButton}
         >
-          <MaterialCommunityIcons name="arrow-left" size={24} color="#F8F8FB" />
+          <MaterialCommunityIcons
+            name="arrow-left"
+            size={24}
+            color={AppColors.text}
+          />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Your plan</Text>
         <TouchableOpacity
@@ -266,7 +255,11 @@ export default function PlanScreen() {
           accessibilityLabel="Create a new goal"
           style={styles.headerAction}
         >
-          <MaterialCommunityIcons name="plus" size={25} color="#b89b5e" />
+          <MaterialCommunityIcons
+            name="plus"
+            size={25}
+            color={AppColors.accent}
+          />
         </TouchableOpacity>
       </View>
 
@@ -277,6 +270,7 @@ export default function PlanScreen() {
         <ScrollView
           style={styles.editorSurface}
           contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
         >
           <Text style={styles.title}>Plan details</Text>
           <Text style={styles.subtitle}>
@@ -291,7 +285,7 @@ export default function PlanScreen() {
                 value={plan.goal.title}
                 onChangeText={(value) => updateGoal("title", value)}
                 placeholder="Add a goal title"
-                placeholderTextColor="#71717A"
+                placeholderTextColor={AppColors.subtle}
                 style={styles.input}
               />
               <Text style={styles.fieldLabel}>Goal details</Text>
@@ -299,7 +293,7 @@ export default function PlanScreen() {
                 value={plan.goal.description}
                 onChangeText={(value) => updateGoal("description", value)}
                 placeholder="What this goal means to you"
-                placeholderTextColor="#71717A"
+                placeholderTextColor={AppColors.subtle}
                 multiline
                 style={[styles.input, styles.descriptionInput]}
               />
@@ -365,60 +359,33 @@ export default function PlanScreen() {
                         })}
                       </View>
                     )}
-                      {routine.tasks.map((task, taskIndex) => (
-                        <View
-                          key={`${commitmentIndex}-${routineIndex}-${taskIndex}`}
-                          style={styles.taskFields}
-                        >
-                          <Text style={styles.taskLabel}>Task {taskIndex + 1}</Text>
-                          <Text style={styles.inputLabel}>Task title</Text>
-                        <TextInput
-                          value={task.title}
-                          onChangeText={(value) =>
-                            updateTask(commitmentIndex, routineIndex, taskIndex, {
-                              title: value,
-                            })
-                          }
-                          placeholder="Task title"
-                          placeholderTextColor="#71717A"
-                          style={styles.taskInput}
-                        />
-                        <Text style={styles.inputLabel}>Description</Text>
-                        <TextInput
-                          value={task.description}
-                          onChangeText={(value) =>
-                            updateTask(commitmentIndex, routineIndex, taskIndex, {
-                              description: value,
-                            })
-                          }
-                          placeholder="Describe what to do"
-                          placeholderTextColor="#71717A"
-                          multiline
-                          style={[styles.taskInput, styles.taskDescriptionInput]}
-                        />
-                        <Text style={styles.inputLabel}>Estimated time (minutes)</Text>
-                        <TextInput
-                          value={task.estimated_minutes ? String(task.estimated_minutes) : ""}
-                          onChangeText={(value) =>
-                            updateTask(commitmentIndex, routineIndex, taskIndex, {
-                              estimated_minutes: Number(value.replace(/[^0-9]/g, "")) || 0,
-                            })
-                          }
-                          placeholder="Estimated time in minutes"
-                          placeholderTextColor="#71717A"
-                          keyboardType="numeric"
-                          style={styles.taskInput}
-                        />
-                        </View>
-                      ))}
-                      <TouchableOpacity
+                      {routine.tasks.map((task, taskIndex) => {
+                        const taskKey = `${commitmentIndex}-${routineIndex}-${taskIndex}`;
+                        return (
+                          <TaskReview
+                            key={taskKey}
+                            task={task}
+                            editing={editingTaskKey === taskKey}
+                            errors={taskErrors[taskKey]}
+                            onEdit={() => setEditingTaskKey(taskKey)}
+                            onDone={() => {
+                              const errors = validateTask(task);
+                              setTaskErrors((previous) => ({ ...previous, [taskKey]: errors }));
+                              if (Object.keys(errors).length === 0) setEditingTaskKey(null);
+                            }}
+                            onChange={(updates) => {
+                              setTaskErrors((previous) => ({
+                                ...previous,
+                                [taskKey]: validateTask({ ...task, ...updates }),
+                              }));
+                              updateTask(commitmentIndex, routineIndex, taskIndex, updates);
+                            }}
+                          />
+                        );
+                      })}
+                      <AddTaskButton
                         onPress={() => addTask(commitmentIndex, routineIndex)}
-                        style={styles.addTaskButton}
-                        accessibilityRole="button"
-                      >
-                        <MaterialCommunityIcons name="plus" size={18} color="#b89b5e" />
-                        <Text style={styles.addTaskText}>Add task</Text>
-                      </TouchableOpacity>
+                      />
                     </View>
                   ))}
                 </View>
@@ -442,9 +409,9 @@ export default function PlanScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: "#09090B" },
+  page: { flex: 1, backgroundColor: AppColors.background },
   keyboardView: { flex: 1 },
-  editorSurface: { backgroundColor: "#0D1117" },
+  editorSurface: { backgroundColor: AppColors.background },
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -454,88 +421,62 @@ const styles = StyleSheet.create({
   },
   backButton: { padding: 6 },
   headerAction: { padding: 6 },
-  headerTitle: { color: "#F8F8FB", fontSize: 18, fontWeight: "700" },
+  headerTitle: { color: AppColors.text, fontSize: 18, fontWeight: "700" },
   content: { padding: 20, paddingBottom: 40 },
-  title: { color: "#F8F8FB", fontSize: 28, fontWeight: "700" },
-  subtitle: { color: "#A1A1AA", fontSize: 15, lineHeight: 22, marginTop: 8 },
+  title: { color: AppColors.text, fontSize: 28, fontWeight: "700" },
+  subtitle: { color: AppColors.muted, fontSize: 15, lineHeight: 22, marginTop: 8 },
   section: { marginTop: 28 },
-  sectionTitle: { color: "#F8F8FB", fontSize: 18, fontWeight: "700", marginBottom: 12 },
+  sectionTitle: { color: AppColors.text, fontSize: 18, fontWeight: "700", marginBottom: 12 },
   fieldLabel: {
-    color: "#A1A1AA",
+    color: AppColors.muted,
     fontSize: 13,
     fontWeight: "600",
     marginBottom: 6,
   },
-  inputLabel: {
-    color: "#A1A1AA",
-    fontSize: 12,
-    fontWeight: "600",
-    marginTop: 8,
-    marginBottom: 2,
-  },
   tasksLabel: { marginTop: 18 },
   input: {
     borderWidth: 1,
-    borderColor: "#232833",
-    borderRadius: 8,
-    color: "#F8F8FB",
+    borderColor: AppColors.border,
+    borderRadius: 14,
+    backgroundColor: AppColors.surface,
+    color: AppColors.text,
     fontSize: 16,
-    padding: 12,
+    padding: 14,
     marginBottom: 10,
   },
   descriptionInput: { minHeight: 80, textAlignVertical: "top" },
   commitment: { marginTop: 18 },
-  commitmentTitle: { color: "#b89b5e", fontSize: 16, fontWeight: "700" },
-  routineTitle: { color: "#A1A1AA", fontSize: 14, marginTop: 10, marginBottom: 6 },
+  commitmentTitle: { color: AppColors.accent, fontSize: 16, fontWeight: "700" },
+  routineTitle: { color: AppColors.muted, fontSize: 14, marginTop: 10, marginBottom: 6 },
   frequencyRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 },
-  scheduleLabel: { color: "#71717A", fontSize: 12, marginRight: 2 },
+  scheduleLabel: { color: AppColors.subtle, fontSize: 12, marginRight: 2 },
   frequencyOption: {
     borderWidth: 1,
-    borderColor: "#232833",
+    borderColor: AppColors.border,
     borderRadius: 16,
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
-  selectedOption: { backgroundColor: "#b89b5e", borderColor: "#b89b5e" },
-  frequencyText: { color: "#A1A1AA", fontSize: 12 },
-  selectedOptionText: { color: "#09090B", fontWeight: "700" },
+  selectedOption: {
+    backgroundColor: AppColors.accentSoft,
+    borderColor: AppColors.accent,
+  },
+  frequencyText: { color: AppColors.muted, fontSize: 12 },
+  selectedOptionText: { color: AppColors.accent, fontWeight: "700" },
   daysRow: { flexDirection: "row", gap: 8, marginBottom: 8 },
   dayOption: {
     width: 30,
     height: 30,
     borderRadius: 15,
     borderWidth: 1,
-    borderColor: "#232833",
+    borderColor: AppColors.border,
     alignItems: "center",
     justifyContent: "center",
   },
-  selectedDay: { backgroundColor: "#b89b5e", borderColor: "#b89b5e" },
-  dayText: { color: "#A1A1AA", fontSize: 11, fontWeight: "600" },
-  taskFields: {
-    backgroundColor: "#151A22",
-    borderColor: "#252C38",
-    borderRadius: 10,
-    borderWidth: 1,
-    marginBottom: 8,
-    marginTop: 12,
-    padding: 12,
+  selectedDay: {
+    backgroundColor: AppColors.accentSoft,
+    borderColor: AppColors.accent,
   },
-  taskLabel: { color: "#71717A", fontSize: 12, marginBottom: 2 },
-  taskInput: {
-    borderBottomWidth: 1,
-    borderBottomColor: "#232833",
-    color: "#F8F8FB",
-    fontSize: 15,
-    paddingVertical: 10,
-  },
-  taskDescriptionInput: { minHeight: 56, textAlignVertical: "top" },
-  addTaskButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    alignSelf: "flex-start",
-    gap: 4,
-    paddingVertical: 10,
-  },
-  addTaskText: { color: "#b89b5e", fontSize: 14, fontWeight: "600" },
-  emptyState: { color: "#A1A1AA", marginTop: 28 },
+  dayText: { color: AppColors.muted, fontSize: 11, fontWeight: "600" },
+  emptyState: { color: AppColors.muted, marginTop: 28 },
 });

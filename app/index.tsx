@@ -2,6 +2,7 @@ import { Redirect } from "expo-router";
 import { View } from "react-native";
 
 import Loader from "@/components/ui/Loader";
+import { AppColors } from "@/constants/theme";
 import { useSession } from "@/lib/auth";
 
 export default function Index() {
@@ -15,7 +16,7 @@ export default function Index() {
           flex: 1,
           justifyContent: "center",
           alignItems: "center",
-          backgroundColor: "#09090B",
+          backgroundColor: AppColors.background,
         }}
       >
         <Loader />
@@ -37,7 +38,7 @@ export default function Index() {
           flex: 1,
           justifyContent: "center",
           alignItems: "center",
-          backgroundColor: "#09090B",
+          backgroundColor: AppColors.background,
         }}
       >
         <Loader />

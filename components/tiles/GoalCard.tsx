@@ -1,5 +1,6 @@
 import Card from "@/components/ui/Card";
 import ProgressRing from "@/components/ui/ProgressRing";
+import { AppColors } from "@/constants/theme";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
@@ -20,18 +21,24 @@ export default function GoalCard({
   return (
     <Card style={styles.container}>
       <View style={styles.left}>
+        <Text style={styles.eyebrow}>YOUR GOAL</Text>
         <Text style={styles.goalText} numberOfLines={2} ellipsizeMode="tail">
           {goal ?? "Set a goal"}
+        </Text>
+        <Text style={styles.supportingText}>
+          {total > 0
+            ? `${completed} of ${total} tasks completed today`
+            : "Small steps add up over time"}
         </Text>
       </View>
 
       <View style={styles.right}>
         <ProgressRing
-          size={56}
-          strokeWidth={6}
+          size={62}
+          strokeWidth={5}
           progress={progress}
-          color="#b89b5e"
-          bgColor="#1A1D24"
+          color={AppColors.accent}
+          bgColor={AppColors.surfaceSoft}
           text={`${Math.round(progress * 100)}%`}
         />
 
@@ -39,8 +46,14 @@ export default function GoalCard({
           style={styles.editBtn}
           onPress={onEdit}
           accessibilityRole="button"
+          accessibilityLabel="Edit your goal"
+          hitSlop={8}
         >
-          <MaterialCommunityIcons name="pencil" size={18} color="#b89b5e" />
+          <MaterialCommunityIcons
+            name="pencil-outline"
+            size={17}
+            color={AppColors.accent}
+          />
         </TouchableOpacity>
       </View>
     </Card>
@@ -53,54 +66,46 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    // backgroundColor: "#0F1720",
-    borderColor: "#232833",
+    paddingVertical: 18,
+    paddingHorizontal: 18,
   },
   left: {
     flex: 1,
-    paddingRight: 12,
+    paddingRight: 16,
   },
-  goalText: {
-    color: "#F8F8FB",
-    fontSize: 16,
+  eyebrow: {
+    color: AppColors.subtle,
+    fontSize: 10,
     fontWeight: "700",
-    letterSpacing: 0.3,
-  },
-  right: {
-    width: "35%",
-    alignItems: "center",
-    gap: 15,
-    justifyContent: "flex-end",
-    flexDirection: "row",
-  },
-  progressBox: {
-    width: "100%",
-    alignItems: "flex-end",
+    letterSpacing: 1.5,
     marginBottom: 8,
   },
-  progressValue: {
-    color: "#A1A1AA",
+  goalText: {
+    color: AppColors.text,
+    fontSize: 18,
+    fontWeight: "700",
+    lineHeight: 24,
+  },
+  supportingText: {
+    color: AppColors.muted,
     fontSize: 12,
-    fontWeight: "600",
-    marginBottom: 6,
+    marginTop: 7,
   },
-  progressBar: {
-    width: "100%",
-    height: 6,
-    borderRadius: 99,
-    overflow: "hidden",
-    backgroundColor: "#1A1D24",
-  },
-  progressFill: {
-    height: "100%",
-    backgroundColor: "#b89b5e",
+  right: {
+    width: 112,
+    alignItems: "center",
+    gap: 12,
+    justifyContent: "center",
+    flexDirection: "row",
   },
   editBtn: {
-    marginTop: 4,
-    padding: 8,
-    borderRadius: 8,
-    backgroundColor: "rgba(184,155,94,0.06)",
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: AppColors.border,
+    backgroundColor: AppColors.surfaceRaised,
+    alignItems: "center",
+    justifyContent: "center",
   },
 });

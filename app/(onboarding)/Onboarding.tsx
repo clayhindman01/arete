@@ -2,9 +2,14 @@ import Button from "@/components/ui/Button";
 import ButtonGroup from "@/components/ui/ButtonGroup";
 import Loader from "@/components/ui/Loader";
 import TextField from "@/components/ui/TextField";
+import TaskReview, { AddTaskButton } from "@/components/ui/TaskReview";
 import { generatePlan } from "@/lib/ai";
 import { logEvent } from "@/lib/analytics";
-import { completeOnboarding, saveGeneratedPlan } from "@/lib/db";
+import {
+  completeOnboarding,
+  saveAdaptiveDailyPlan,
+  saveGeneratedPlan,
+} from "@/lib/db";
 import { useProfile } from "@/lib/ProfileContext";
 import { TaskValidationErrors, validateTask } from "@/lib/taskValidation";
 import type {
@@ -17,9 +22,10 @@ import {
   GOAL_TIMELINE_OPTIONS,
 } from "@/types/onboarding";
 import { Commitments, PlanGeneration } from "@/types/PlanGeneration";
+import { AppColors } from "@/constants/theme";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useTheme } from "@react-navigation/native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
@@ -35,6 +41,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function Onboarding() {
   const router = useRouter();
+  const { replaceTodayTasks } = useLocalSearchParams<{
+    replaceTodayTasks?: string;
+  }>();
   const { profile, refreshProfile } = useProfile();
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(2);
   const [planData, setPlanData] = useState<PlanGeneration>();
@@ -195,9 +204,22 @@ export default function Onboarding() {
       return nextPlan;
     });
 
-    if (editingTaskKey === `${commitmentIndex}-${routineIndex}-${taskIndex}`) {
-      setEditingTaskKey(null);
-    }
+    const prefix = `${commitmentIndex}-${routineIndex}-`;
+    const remapKey = (key: string) => {
+      if (!key.startsWith(prefix)) return key;
+      const index = Number(key.slice(prefix.length));
+      if (index === taskIndex) return null;
+      return index > taskIndex ? `${prefix}${index - 1}` : key;
+    };
+    setEditingTaskKey((current) => current === null ? null : remapKey(current));
+    setTaskErrors((previous) =>
+      Object.fromEntries(
+        Object.entries(previous).flatMap(([key, errors]) => {
+          const nextKey = remapKey(key);
+          return nextKey === null ? [] : [[nextKey, errors]];
+        }),
+      ),
+    );
   };
 
   const validateStep = (step: number): boolean => {
@@ -307,23 +329,29 @@ export default function Onboarding() {
 
   const handleGeneratePlan = async (data: OnboardingData = formData) => {
     setCurrentStep(6);
-    console.log("Onboarding data:", data);
+    setPlanData(undefined);
+    setSubmitError(null);
 
-    const res = await generatePlan(data);
-    const parsedPlan = JSON.parse(res.text);
-    setPlanData(parsedPlan);
-    console.log("Plan", parsedPlan);
-    // non-blocking analytics
-    void logEvent(
-      "plan_generated",
-      {
-        goal_title: parsedPlan?.goal?.title ?? null,
-      },
-      profile?.id ?? null,
-    );
+    try {
+      const res = await generatePlan(data);
+      const parsedPlan = JSON.parse(res.text);
+      setPlanData(parsedPlan);
+      void logEvent(
+        "plan_generated",
+        {
+          goal_title: parsedPlan?.goal?.title ?? null,
+        },
+        profile?.id ?? null,
+      );
+    } catch (error) {
+      console.error("Unable to generate onboarding plan:", error);
+      setSubmitError(
+        "We couldn't create your plan. Check your connection and try again, or edit your answers.",
+      );
+    }
   };
 
-  const handleComplete = () => {
+  const handleComplete = async () => {
     if (!profile || !planData) return;
 
     // compute total selected tasks from selections (fallback to all selected)
@@ -386,28 +414,50 @@ export default function Onboarding() {
       return;
     }
 
-    saveGeneratedPlan(profile.id, filteredPlan).then(() => {
-      completeOnboarding().then(async () => {
-        // non-blocking analytics
-        void logEvent(
-          "onboarding_completed",
-          { plan_created: true },
+    try {
+      await saveGeneratedPlan(profile.id, filteredPlan);
+      if (replaceTodayTasks === "true") {
+        const todayTasks = filteredPlan.commitments.flatMap((commitment) =>
+          commitment.routines.flatMap((routine) =>
+            routine.tasks.map((task) => ({
+              title: task.title,
+              description: task.description,
+              estimated_minutes: task.estimated_minutes,
+              completed: false,
+            })),
+          ),
+        );
+        await saveAdaptiveDailyPlan(
+          {
+            summary: `Today's tasks for ${filteredPlan.goal.title}`,
+            tasks: todayTasks,
+          },
           profile.id,
         );
-        await refreshProfile();
-        // router.replace("/(paywall)");
-        router.push({
-          pathname: "/(tabs)",
-          params: { shouldShowIntro: "false" },
-        });
+      }
+      await completeOnboarding();
+      void logEvent(
+        "onboarding_completed",
+        { plan_created: true },
+        profile.id,
+      );
+      await refreshProfile();
+      router.push({
+        pathname: "/(tabs)",
+        params: { shouldShowIntro: "false" },
       });
-    });
+    } catch (error) {
+      console.error("Unable to save onboarding plan:", error);
+      setSubmitError("We couldn't save your plan. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   if (isLoading) return <Loader />;
 
   return (
-    <SafeAreaView style={[styles.page, { backgroundColor: "#09090B" }]}>
+    <SafeAreaView style={[styles.page, { backgroundColor: AppColors.background }]}>
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={styles.container}
@@ -524,6 +574,7 @@ export default function Onboarding() {
 
                 <ScrollView
                   contentContainerStyle={styles.reviewScrollContent}
+                  keyboardShouldPersistTaps="handled"
                   showsVerticalScrollIndicator={true}
                 >
                   {planData.commitments.map((commitment, commitmentIndex) => (
@@ -544,9 +595,7 @@ export default function Onboarding() {
                             <Text style={styles.routineTitle}>
                               {routine.title}
                             </Text>
-                            <Button
-                              label="Add task"
-                              type="secondary"
+                            <AddTaskButton
                               onPress={() =>
                                 addPlanTask(commitmentIndex, routineIndex)
                               }
@@ -558,176 +607,26 @@ export default function Onboarding() {
                             const isEditing = editingTaskKey === taskKey;
 
                             return (
-                              <View key={taskKey} style={styles.reviewTaskCard}>
-                                <View style={styles.taskCardHeader}>
-                                  <View style={styles.taskContentColumn}>
-                                    <Text style={styles.cardLabel}>
-                                      {task.title || "Untitled task"}
-                                    </Text>
-                                    {isEditing ? null : (
-                                      <>
-                                        <Text
-                                          style={styles.taskSummaryDescription}
-                                        >
-                                          {task.description ||
-                                            "No description added."}
-                                        </Text>
-                                        <Text style={styles.taskSummaryMeta}>
-                                          {task.estimated_minutes || 30} min
-                                        </Text>
-                                      </>
-                                    )}
-                                  </View>
-
-                                  <View style={styles.taskActionRow}>
-                                    <TouchableOpacity
-                                      onPress={() => {
-                                        if (isEditing) {
-                                          const errors = updateTaskErrors(
-                                            taskKey,
-                                            task,
-                                          );
-                                          if (
-                                            Object.keys(errors).length === 0
-                                          ) {
-                                            setEditingTaskKey(null);
-                                          }
-                                          return;
-                                        }
-
-                                        setEditingTaskKey(taskKey);
-                                      }}
-                                      style={styles.editTaskButton}
-                                    >
-                                      <Text style={styles.editTaskText}>
-                                        {isEditing ? "Done" : "Edit"}
-                                      </Text>
-                                    </TouchableOpacity>
-                                    <TouchableOpacity
-                                      onPress={() =>
-                                        removePlanTask(
-                                          commitmentIndex,
-                                          routineIndex,
-                                          taskIndex,
-                                        )
-                                      }
-                                      style={styles.removeTaskButton}
-                                    >
-                                      <Text style={styles.removeTaskText}>
-                                        Remove
-                                      </Text>
-                                    </TouchableOpacity>
-                                  </View>
-                                </View>
-
-                                {
-                                  isEditing && (
-                                    <View style={styles.taskEditor}>
-                                      <Text style={styles.fieldLabel}>
-                                        Title
-                                      </Text>
-                                      <TextField
-                                        placeholder="Task title"
-                                        value={task.title}
-                                        error={taskErrors[taskKey]?.title}
-                                        onChangeText={(text) => {
-                                          const nextTask = {
-                                            ...task,
-                                            title: text,
-                                          };
-                                          updateTaskErrors(taskKey, nextTask);
-                                          updatePlanTask(
-                                            commitmentIndex,
-                                            routineIndex,
-                                            taskIndex,
-                                            { title: text },
-                                          );
-                                        }}
-                                      />
-
-                                      <Text style={styles.fieldLabel}>
-                                        Description
-                                      </Text>
-                                      <TextField
-                                        placeholder="Task description"
-                                        value={task.description}
-                                        error={taskErrors[taskKey]?.description}
-                                        onChangeText={(text) => {
-                                          const nextTask = {
-                                            ...task,
-                                            description: text,
-                                          };
-                                          updateTaskErrors(taskKey, nextTask);
-                                          updatePlanTask(
-                                            commitmentIndex,
-                                            routineIndex,
-                                            taskIndex,
-                                            { description: text },
-                                          );
-                                        }}
-                                      />
-
-                                      <Text style={styles.fieldLabel}>
-                                        Estimated time
-                                      </Text>
-                                      <TextField
-                                        placeholder="Minutes"
-                                        value={String(
-                                          task.estimated_minutes ?? 30,
-                                        )}
-                                        error={
-                                          taskErrors[taskKey]?.estimated_minutes
-                                        }
-                                        keyboardType="numeric"
-                                        onChangeText={(text) => {
-                                          const nextMinutes = Number(text) || 0;
-                                          const nextTask = {
-                                            ...task,
-                                            estimated_minutes: nextMinutes,
-                                          };
-                                          updateTaskErrors(taskKey, nextTask);
-                                          updatePlanTask(
-                                            commitmentIndex,
-                                            routineIndex,
-                                            taskIndex,
-                                            {
-                                              estimated_minutes: nextMinutes,
-                                            },
-                                          );
-                                        }}
-                                      />
-
-                                      <Text style={styles.fieldLabel}>
-                                        Frequency
-                                      </Text>
-                                      <Text style={styles.taskFrequencyValue}>
-                                        {formatRoutineFrequency(routine)}
-                                      </Text>
-                                    </View>
-                                  )
-                                  // : (
-                                  //   <View style={styles.taskSummaryRow}>
-                                  //     <View style={styles.taskSummaryContent}>
-                                  //       <Text style={styles.taskSummaryTitle}>
-                                  //         {task.title || "Untitled task"}
-                                  //       </Text>
-                                  //       <Text
-                                  //         style={styles.taskSummaryDescription}
-                                  //       >
-                                  //         {task.description ||
-                                  //           "No description added."}
-                                  //       </Text>
-                                  //       <Text style={styles.taskSummaryFrequency}>
-                                  //         {formatRoutineFrequency(routine)}
-                                  //       </Text>
-                                  //     </View>
-                                  //     <Text style={styles.taskSummaryMeta}>
-                                  //       {task.estimated_minutes || 30} min
-                                  //     </Text>
-                                  //   </View>
-                                  // )
+                              <TaskReview
+                                key={taskKey}
+                                task={task}
+                                editing={isEditing}
+                                errors={taskErrors[taskKey]}
+                                frequency={formatRoutineFrequency(routine)}
+                                onEdit={() => setEditingTaskKey(taskKey)}
+                                onDone={() => {
+                                  if (Object.keys(updateTaskErrors(taskKey, task)).length === 0) {
+                                    setEditingTaskKey(null);
+                                  }
+                                }}
+                                onRemove={() =>
+                                  removePlanTask(commitmentIndex, routineIndex, taskIndex)
                                 }
-                              </View>
+                                onChange={(updates) => {
+                                  updateTaskErrors(taskKey, { ...task, ...updates });
+                                  updatePlanTask(commitmentIndex, routineIndex, taskIndex, updates);
+                                }}
+                              />
                             );
                           })}
                         </View>
@@ -737,10 +636,31 @@ export default function Onboarding() {
                 </ScrollView>
               </View>
             ) : (
-              <>
-                <Text style={styles.stepTitle}>Creating Plan</Text>
-                <ActivityIndicator size="large" color="white" />
-              </>
+              <View style={styles.reviewContainer}>
+                {submitError ? (
+                  <View style={styles.actions}>
+                    <Text style={styles.errorText}>{submitError}</Text>
+                    <Button
+                      label="Try again"
+                      type="primary"
+                      onPress={() => void handleGeneratePlan(formData)}
+                    />
+                    <Button
+                      label="Edit answers"
+                      type="secondary"
+                      onPress={() => {
+                        setSubmitError(null);
+                        setCurrentStep(5);
+                      }}
+                    />
+                  </View>
+                ) : (
+                  <>
+                    <Text style={styles.stepTitle}>Creating your plan</Text>
+                    <ActivityIndicator size="large" color="white" />
+                  </>
+                )}
+              </View>
             ))}
 
           {(currentStep === 1 || currentStep === 2 || currentStep === 4) && (
@@ -758,7 +678,7 @@ export default function Onboarding() {
                 type="primary"
                 onPress={() => {
                   setSubmitError(null);
-                  handleComplete();
+                  void handleComplete();
                 }}
                 disabled={
                   planData.commitments.reduce((acc, c, ci) => {
@@ -796,6 +716,7 @@ function Header({
   setCurrentStep: (value: 1 | 2 | 3 | 4 | 5 | 6) => void;
 }) {
   const { colors } = useTheme();
+  const progressStep = Math.min(4, Math.max(1, currentStep - 1));
   const handleBack = () => {
     setCurrentStep((currentStep - 1) as 1 | 2 | 3 | 4 | 5 | 6);
   };
@@ -804,6 +725,8 @@ function Header({
       {currentStep != 2 && (
         <TouchableOpacity
           onPress={handleBack}
+          accessibilityRole="button"
+          accessibilityLabel="Go to previous onboarding step"
           style={{ position: "absolute", left: 0, paddingTop: 10 }}
         >
           <MaterialCommunityIcons
@@ -814,7 +737,12 @@ function Header({
         </TouchableOpacity>
       )}
 
-      <View style={styles.progressChunkContainer}>
+      <View
+        style={styles.progressChunkContainer}
+        accessibilityRole="progressbar"
+        accessibilityLabel="Onboarding progress"
+        accessibilityValue={{ min: 1, max: 4, now: progressStep }}
+      >
         <ProgressChunk completed={currentStep >= 2} />
         <ProgressChunk completed={currentStep >= 3} />
         <ProgressChunk completed={currentStep >= 4} />
@@ -850,16 +778,16 @@ const styles = StyleSheet.create({
   },
   commitmentCard: {
     borderWidth: 1,
-    borderColor: "rgba(148,163,184,0.3)",
-    borderRadius: 12,
+    borderColor: AppColors.border,
+    borderRadius: 16,
     padding: 12,
     marginBottom: 16,
-    backgroundColor: "rgba(15, 23, 42, 0.4)",
+    backgroundColor: AppColors.surface,
   },
   commitmentTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#ecedee",
+    color: AppColors.text,
     marginBottom: 12,
   },
   routineCard: {
@@ -868,128 +796,13 @@ const styles = StyleSheet.create({
   routineTitle: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#a1a1aa",
+    color: AppColors.muted,
   },
   reviewHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     marginBottom: 8,
-  },
-  reviewTaskCard: {
-    borderWidth: 1,
-    borderColor: "rgba(148,163,184,0.3)",
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 12,
-    gap: 4,
-    backgroundColor: "rgba(15, 23, 42, 0.3)",
-  },
-  taskCardHeader: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    marginBottom: 4,
-    gap: 12,
-  },
-  taskContentColumn: {
-    flex: 1,
-    gap: 4,
-  },
-  taskActionRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  taskEditor: {
-    gap: 4,
-  },
-  fieldLabel: {
-    color: "#a1a1aa",
-    fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: 0.5,
-    marginBottom: 4,
-    marginTop: 8,
-  },
-  cardLabel: {
-    color: "#ecedee",
-    fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: 1,
-    marginBottom: 2,
-    textTransform: "uppercase",
-    flexShrink: 1,
-    flexWrap: "wrap",
-  },
-  editTaskButton: {
-    borderWidth: 1,
-    borderColor: "rgba(148,163,184,0.5)",
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  editTaskText: {
-    color: "#e2e8f0",
-    fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: 0.5,
-  },
-  removeTaskButton: {
-    borderWidth: 1,
-    borderColor: "rgba(248, 113, 113, 0.6)",
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  removeTaskText: {
-    color: "#fca5a5",
-    fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: 0.5,
-  },
-  taskSummaryRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    paddingVertical: 6,
-    gap: 12,
-  },
-  taskSummaryContent: {
-    flex: 1,
-    gap: 2,
-  },
-  taskSummaryTitle: {
-    color: "#ecedee",
-    fontSize: 14,
-    fontWeight: "600",
-    flexShrink: 1,
-    flexWrap: "wrap",
-  },
-  taskSummaryDescription: {
-    color: "#d4d4d8",
-    fontSize: 12,
-    lineHeight: 18,
-    flexShrink: 1,
-    flexWrap: "wrap",
-  },
-  taskSummaryFrequency: {
-    color: "#a1a1aa",
-    fontSize: 11,
-    fontWeight: "500",
-    letterSpacing: 0.5,
-  },
-  taskSummaryMeta: {
-    color: "#a1a1aa",
-    fontSize: 12,
-    fontWeight: "600",
-    marginTop: 2,
-  },
-  taskFrequencyValue: {
-    color: "#ecedee",
-    fontSize: 13,
-    fontWeight: "600",
-    letterSpacing: 0.5,
   },
   card: {
     flex: 1,
@@ -1002,13 +815,13 @@ const styles = StyleSheet.create({
     fontWeight: 600,
     letterSpacing: 1,
     textAlign: "center",
-    color: "#ecedee",
+    color: AppColors.text,
     marginBottom: 24,
   },
   goalText: {
     fontSize: 16,
     textAlign: "center",
-    color: "#ecedee",
+    color: AppColors.text,
     fontWeight: "600",
     marginTop: -18,
     marginBottom: 24,
@@ -1016,12 +829,12 @@ const styles = StyleSheet.create({
   subText: {
     fontSize: 14,
     textAlign: "center",
-    color: "#ecedee",
+    color: AppColors.text,
     marginBottom: 24,
     marginTop: -18,
   },
   errorText: {
-    color: "#ff6b6b",
+    color: AppColors.danger,
     fontSize: 12,
     marginTop: 8,
   },
@@ -1032,10 +845,10 @@ const styles = StyleSheet.create({
     height: 5,
     width: "20%",
     borderRadius: 10,
-    backgroundColor: "#A1A1AA",
+    backgroundColor: AppColors.surfaceSoft,
   },
   completed: {
-    backgroundColor: "#F5F5F5",
+    backgroundColor: AppColors.accent,
   },
   progressChunkContainer: {
     display: "flex",

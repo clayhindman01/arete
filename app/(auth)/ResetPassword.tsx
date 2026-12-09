@@ -1,4 +1,7 @@
 import Button from "@/components/ui/Button";
+import AspyrLogo from "@/components/ui/AspyrLogo";
+import PasswordInput from "@/components/ui/PasswordInput";
+import { AppColors } from "@/constants/theme";
 import { resetPassword } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -178,18 +181,24 @@ export default function ResetPasswordScreen() {
       >
         <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
           <View style={styles.inner}>
+            <View style={styles.brandRow}>
+              <AspyrLogo size={46} />
+              <View>
+                <Text style={styles.brandName}>ASPYR</Text>
+                <Text style={styles.brandTagline}>GROW AT YOUR OWN PACE</Text>
+              </View>
+            </View>
             <Text style={styles.title}>Choose a new password</Text>
             <Text style={styles.subtitle}>
               Enter a new password to complete the password reset process.
             </Text>
 
-            <TextInput
+            <PasswordInput
               style={styles.input}
               value={password}
               onChangeText={setPassword}
               placeholder="New password"
-              placeholderTextColor="#64748b"
-              secureTextEntry
+              placeholderTextColor={AppColors.subtle}
             />
 
             {error && <ErrorComponent label={error.message} />}
@@ -221,6 +230,13 @@ export default function ResetPasswordScreen() {
     >
       <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
         <View style={styles.inner}>
+          <View style={styles.brandRow}>
+            <AspyrLogo size={46} />
+            <View>
+              <Text style={styles.brandName}>ASPYR</Text>
+              <Text style={styles.brandTagline}>GROW AT YOUR OWN PACE</Text>
+            </View>
+          </View>
           <Text style={styles.title}>Reset Password</Text>
           <Text style={styles.subtitle}>
             Enter the email for your account and we will send password reset
@@ -232,7 +248,7 @@ export default function ResetPasswordScreen() {
             value={email}
             onChangeText={setEmail}
             placeholder="Email"
-            placeholderTextColor="#64748b"
+            placeholderTextColor={AppColors.subtle}
             keyboardType="email-address"
             autoCapitalize="none"
           />
@@ -262,41 +278,66 @@ export default function ResetPasswordScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#020617",
+    backgroundColor: AppColors.background,
   },
   inner: {
     flex: 1,
     justifyContent: "center",
-    padding: 20,
+    paddingHorizontal: 24,
+    paddingVertical: 36,
+    width: "100%",
+    maxWidth: 520,
+    alignSelf: "center",
+  },
+  brandRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginBottom: 38,
+  },
+  brandName: {
+    color: AppColors.text,
+    fontSize: 15,
+    fontWeight: "800",
+    letterSpacing: 2.5,
+  },
+  brandTagline: {
+    color: AppColors.subtle,
+    fontSize: 9,
+    fontWeight: "700",
+    letterSpacing: 1.1,
+    marginTop: 4,
   },
   title: {
-    fontSize: 32,
-    fontWeight: "600",
-    color: "#ebc27b",
-    textAlign: "center",
+    fontSize: 29,
+    fontWeight: "700",
+    color: AppColors.text,
+    textAlign: "left",
     marginBottom: 6,
-    letterSpacing: 5,
-    lineHeight: 50,
+    letterSpacing: -0.5,
   },
   subtitle: {
     fontSize: 14,
-    color: "#94a3b8",
-    textAlign: "center",
-    marginBottom: 20,
+    color: AppColors.muted,
+    textAlign: "left",
+    lineHeight: 20,
+    marginBottom: 23,
   },
   input: {
-    backgroundColor: "#020617",
+    backgroundColor: AppColors.surface,
     borderWidth: 1,
-    borderColor: "rgba(148,163,184,0.3)",
-    borderRadius: 10,
-    padding: 12,
-    color: "#fff",
+    borderColor: AppColors.border,
+    borderRadius: 15,
+    paddingHorizontal: 16,
+    paddingVertical: 15,
+    color: AppColors.text,
+    fontSize: 15,
     marginBottom: 14,
-    letterSpacing: 1,
   },
   successMessage: {
-    color: "#22c55e",
+    color: AppColors.success,
     marginBottom: 12,
-    textAlign: "center",
+    fontSize: 13,
+    lineHeight: 19,
   },
 });

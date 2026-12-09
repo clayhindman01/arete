@@ -1,4 +1,5 @@
 import { StyleSheet, Text, View } from "react-native";
+import { AppColors } from "@/constants/theme";
 
 type DailyProgressProps = {
   completed: number;
@@ -48,7 +49,7 @@ const styles = StyleSheet.create({
   },
 
   label: {
-    color: "#A1A1AA",
+    color: AppColors.muted,
     fontSize: 12,
     fontWeight: "500",
     letterSpacing: 2,
@@ -56,7 +57,7 @@ const styles = StyleSheet.create({
   },
 
   value: {
-    color: "#71717A",
+    color: AppColors.muted,
     fontSize: 12,
     letterSpacing: 2,
     fontWeight: "600",
@@ -65,13 +66,13 @@ const styles = StyleSheet.create({
   track: {
     height: 6,
     borderRadius: 999,
-    backgroundColor: "#1A1D24",
+    backgroundColor: AppColors.surfaceSoft,
     overflow: "hidden",
   },
 
   fill: {
     height: "100%",
     borderRadius: 999,
-    backgroundColor: "#b89b5e",
+    backgroundColor: AppColors.accent,
   },
 });

@@ -29,6 +29,10 @@ jest.mock("@/lib/db", () => ({
   getProfile: jest.fn(),
 }));
 
+jest.mock("@/lib/scheduleNotifications", () => ({
+  cancelRemindersForOtherAccounts: jest.fn().mockResolvedValue(undefined),
+}));
+
 const mockedSupabase = supabase as unknown as { auth: MockSupabaseAuth };
 const mockedGetProfile = getProfile as jest.Mock;
 

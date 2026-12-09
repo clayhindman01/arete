@@ -1,303 +1,593 @@
+import { AppColors } from "@/constants/theme";
 import { logEvent } from "@/lib/analytics";
 import { toggleTask } from "@/lib/db";
 import { Tasks } from "@/types/PlanGeneration";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { useTheme } from "@react-navigation/native";
-import { type Dispatch, type SetStateAction, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { ThemedText } from "../themed-text";
+import { useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import Card from "../ui/Card";
+
+function formatDuration(minutes: number) {
+  if (minutes < 60) {
+    return `${minutes} min`;
+  }
+
+  const hours = Math.floor(minutes / 60);
+  const remainingMinutes = minutes % 60;
+  return remainingMinutes
+    ? `${hours} hr ${remainingMinutes} min`
+    : `${hours} hr`;
+}
 
 export default function TodaysPlan({
   dailyCheckInComplete,
   todaysTasks,
-  setTodaysTasks,
   aiSummary,
   onTaskToggle,
+  onManagePlan,
   isFirstDay,
 }: {
   dailyCheckInComplete: boolean;
   todaysTasks: Tasks[];
-  setTodaysTasks: Dispatch<SetStateAction<Tasks[]>>;
   aiSummary: string;
-  onTaskToggle?: (task: Tasks, nextValue: boolean) => void;
+  onTaskToggle: (task: Tasks, nextValue: boolean, taskIndex: number, completedAt: string | null) => void;
+  onManagePlan: () => void;
   isFirstDay: () => boolean;
 }) {
-  const { colors } = useTheme();
+  const completedCount = todaysTasks.filter((task) => task.completed).length;
+  const remainingTasks = todaysTasks.filter((task) => !task.completed);
+  const remainingMinutes = remainingTasks.reduce(
+    (total, task) => total + Math.max(0, task.estimated_minutes ?? 0),
+    0,
+  );
+  const progress =
+    todaysTasks.length === 0 ? 0 : completedCount / todaysTasks.length;
 
   return (
     <Card>
       <View style={styles.headerContainer}>
-        <ThemedText type="subtitle">TODAY'S PLAN</ThemedText>
+        <View style={styles.headerCopy}>
+          <Text style={styles.eyebrow}>DAILY PLAN</Text>
+          <Text style={styles.title}>Today&apos;s plan</Text>
+        </View>
+        <View
+          style={styles.progressBadge}
+          accessibilityLabel={`${completedCount} of ${todaysTasks.length} tasks complete`}
+        >
+          <Text style={styles.progressBadgeText}>
+            {completedCount}/{todaysTasks.length}
+          </Text>
+          <Text style={styles.progressBadgeLabel}>DONE</Text>
+        </View>
       </View>
+
+      <Text style={styles.progressSummary}>
+        {todaysTasks.length === 0
+          ? "No tasks scheduled"
+          : remainingTasks.length === 0
+            ? "Your plan is complete for today"
+            : `${remainingTasks.length} ${remainingTasks.length === 1 ? "task" : "tasks"} left${
+                remainingMinutes > 0
+                  ? ` - about ${formatDuration(remainingMinutes)} estimated`
+                  : ""
+              }`}
+      </Text>
+
+      <View
+        style={styles.progressTrack}
+        accessibilityRole="progressbar"
+        accessibilityValue={{
+          min: 0,
+          max: todaysTasks.length,
+          now: completedCount,
+        }}
+      >
+        <View
+          style={[
+            styles.progressFill,
+            { width: `${Math.round(progress * 100)}%` },
+          ]}
+        />
+      </View>
+
       {aiSummary && dailyCheckInComplete && (
         <View style={styles.aiSummaryBox}>
-          <MaterialCommunityIcons
-            name="lightbulb-on-outline"
-            color="#b89b5e"
-            size={18}
-          />
-          <Text style={styles.aiSummaryText}>{aiSummary}</Text>
+          <View style={styles.summaryIcon}>
+            <MaterialCommunityIcons
+              name="sparkles"
+              color={AppColors.accent}
+              size={17}
+            />
+          </View>
+          <View style={styles.summaryCopy}>
+            <Text style={styles.summaryLabel}>TODAY&apos;S FOCUS</Text>
+            <Text style={styles.aiSummaryText}>{aiSummary}</Text>
+          </View>
         </View>
       )}
+
       {!dailyCheckInComplete && !isFirstDay() && (
-        <View
-          style={{
-            display: "flex",
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 5,
-            paddingLeft: 5,
-            paddingBottom: 5,
-          }}
-        >
+        <View style={styles.checkinHint}>
           <MaterialCommunityIcons
-            name="alert-outline"
-            color="rgba(245, 158, 11, 0.7)"
-            size={20}
+            name="information-outline"
+            color={AppColors.warning}
+            size={17}
           />
-          <Text
-            style={{
-              color: "#A1A1AA",
-              letterSpacing: 1,
-              fontSize: 12,
-              fontWeight: 600,
-            }}
-          >
-            Complete Daily Check-in to personalize
+          <Text style={styles.checkinHintText}>
+            Check in to tailor this plan to your energy and time.
           </Text>
         </View>
       )}
-      {todaysTasks.map((task: any, index: number) => (
-        <View key={index}>
-          <CheckListItem
-            title={task.title}
-            description={task.description}
-            defaultChecked={task.completed}
-            task={task}
-            setTodaysTasks={setTodaysTasks}
-            onTaskToggle={onTaskToggle}
-          />
+
+      {todaysTasks.length === 0 ? (
+        <View style={styles.emptyState}>
+          <View style={styles.emptyIcon}>
+            <MaterialCommunityIcons
+              name="clipboard-text-outline"
+              size={22}
+              color={AppColors.muted}
+            />
+          </View>
+          <Text style={styles.emptyTitle}>
+            {dailyCheckInComplete
+              ? "Nothing planned for today"
+              : "Your plan is waiting"}
+          </Text>
+          <Text style={styles.emptyText}>
+            {dailyCheckInComplete
+              ? "Add or adjust tasks in your plan to give today a clear next step."
+              : "Check in to get a plan that fits the day ahead."}
+          </Text>
+          <Pressable
+            onPress={onManagePlan}
+            accessibilityRole="button"
+            accessibilityLabel="Manage your plan"
+            style={styles.managePlanButton}
+          >
+            <Text style={styles.managePlanText}>Manage plan</Text>
+            <MaterialCommunityIcons
+              name="arrow-up-right"
+              size={17}
+              color={AppColors.accent}
+            />
+          </Pressable>
         </View>
-      ))}
+      ) : (
+        <View style={styles.taskList}>
+          <View style={styles.taskListHeader}>
+            <Text style={styles.taskListTitle}>Tasks</Text>
+            <Text style={styles.taskListCount}>
+              {todaysTasks.length} {todaysTasks.length === 1 ? "task" : "tasks"}
+            </Text>
+          </View>
+          {todaysTasks.map((task, index) => (
+            <TaskItem
+              key={task.id ?? `${task.title}-${index}`}
+              task={task}
+              taskIndex={index}
+              onTaskToggle={onTaskToggle}
+            />
+          ))}
+        </View>
+      )}
     </Card>
   );
 }
 
-const CheckListItem = ({
-  title,
-  defaultChecked = false,
-  description,
-  setTodaysTasks,
+function TaskItem({
   task,
+  taskIndex,
   onTaskToggle,
 }: {
-  title?: string;
-  defaultChecked?: boolean;
-  description?: string;
-  setTodaysTasks?: Dispatch<SetStateAction<Tasks[]>>;
-  task?: Tasks;
-  onTaskToggle?: (task: Tasks, nextValue: boolean) => void;
-}) => {
-  const { colors } = useTheme();
-  const [isChecked, setIsChecked] = useState<boolean>(defaultChecked);
-  const [isExpanded, setIsExpanded] = useState<boolean>(false);
+  task: Tasks;
+  taskIndex: number;
+  onTaskToggle: (task: Tasks, nextValue: boolean, taskIndex: number, completedAt: string | null) => void;
+}) {
+  const [isSaving, setIsSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
-  const renderTextContent = (value: unknown, textStyle: object) => {
-    if (value == null || value === "") {
-      return null;
-    }
+  const handleToggle = async () => {
+    if (isSaving) return;
 
-    return <Text style={textStyle}>{String(value)}</Text>;
-  };
-
-  const formatTime = (minutes: number) => {
-    if (minutes < 60) {
-      return `${minutes}m`;
-    }
-    const hours = Math.floor(minutes / 60);
-    const mins = minutes % 60;
-    return `${hours}h ${mins}m`;
-  };
-
-  const handleTaskCompletion = async () => {
-    const nextValue = !isChecked;
-
-    if (!task) {
-      setIsChecked(nextValue);
-      return;
-    }
-
-    if (task.id && setTodaysTasks) {
-      setTodaysTasks((prev: Tasks[]) =>
-        prev.map((t: Tasks) =>
-          t.id === task.id
-            ? {
-                ...t,
-                completed: nextValue,
-              }
-            : t,
-        ),
-      );
-    }
+    const nextValue = !task.completed;
+    setIsSaving(true);
+    setErrorMessage("");
 
     try {
+      let completedAt: string | null = null;
       if (task.id) {
-        await toggleTask(task.id, nextValue).then(() => {});
+        const { data, error } = await toggleTask(task.id, nextValue);
+        if (error) throw error;
+        completedAt = data.completed_at;
       }
-      onTaskToggle?.(task, nextValue);
-      // fire-and-forget analytics for task completion
-      if (nextValue === true && task?.id) {
+
+      onTaskToggle(task, nextValue, taskIndex, completedAt);
+
+      if (nextValue && task.id) {
         void logEvent("task_completed", {
           task_id: task.id,
-          title: task.title ?? null,
-          estimated_minutes: task.estimated_minutes ?? null,
+          title: task.title,
+          estimated_minutes: task.estimated_minutes,
         });
       }
     } catch (error) {
       console.error("Failed to toggle task", error);
+      setErrorMessage("Could not update this task. Try again.");
+    } finally {
+      setIsSaving(false);
     }
-
-    setIsChecked(nextValue);
   };
 
   return (
-    <View>
-      <View style={styles.checkListItem}>
-        <Pressable
-          onPress={() =>
-            task ? void handleTaskCompletion() : setIsChecked(!isChecked)
-          }
+    <View style={[styles.taskCard, task.completed && styles.completedTaskCard]}>
+      <View style={styles.taskHeader}>
+        <View
           style={[
-            styles.circle,
-            isChecked ? styles.complete : styles.incomplete,
+            styles.taskStatus,
+            task.completed && styles.taskStatusComplete,
           ]}
         >
-          {isChecked && (
-            <MaterialCommunityIcons name="check" color="black" size={14} />
-          )}
-        </Pressable>
-        <Pressable
-          onPress={() => setIsExpanded(!isExpanded)}
-          style={{
-            paddingHorizontal: 10,
-            width: "75%",
-          }}
-        >
-          {title &&
-            renderTextContent(title, {
-              fontSize: 14,
-              color: isChecked ? "#A1A1AA" : colors.text,
-              textDecorationLine: isChecked ? "line-through" : "none",
-              textDecorationColor: "#b89b5e",
-              letterSpacing: 1,
-              fontWeight: 600,
-              textAlign: "center",
-            })}
-        </Pressable>
-        <Pressable onPress={() => setIsExpanded(!isExpanded)}>
           <MaterialCommunityIcons
-            name={isExpanded ? "chevron-up" : "chevron-down"}
-            color={colors.text}
-            size={30}
+            name={task.completed ? "check" : "circle-outline"}
+            size={task.completed ? 15 : 17}
+            color={task.completed ? AppColors.accentText : AppColors.subtle}
           />
+        </View>
+        <Text
+          style={[
+            styles.taskTitle,
+            task.completed && styles.taskTitleComplete,
+          ]}
+        >
+          {task.title}
+        </Text>
+      </View>
+
+      {task.description ? (
+        <Text style={styles.taskDescription}>{task.description}</Text>
+      ) : null}
+
+      <View style={styles.taskFooter}>
+        {task.estimated_minutes > 0 ? (
+          <View style={styles.estimatedTime}>
+            <MaterialCommunityIcons
+              name="clock-outline"
+              size={14}
+              color={AppColors.subtle}
+            />
+            <Text style={styles.estimatedTimeText}>
+              About {formatDuration(task.estimated_minutes)}
+            </Text>
+          </View>
+        ) : (
+          <View />
+        )}
+
+        <Pressable
+          onPress={() => void handleToggle()}
+          disabled={isSaving}
+          accessibilityRole="checkbox"
+          accessibilityLabel={
+            task.completed
+              ? `Mark ${task.title} incomplete`
+              : `Mark ${task.title} complete`
+          }
+          accessibilityState={{ checked: task.completed, disabled: isSaving }}
+          style={[
+            styles.completeButton,
+            task.completed && styles.undoButton,
+            isSaving && styles.savingButton,
+          ]}
+        >
+          {isSaving ? (
+            <ActivityIndicator
+              size="small"
+              color={task.completed ? AppColors.muted : AppColors.accent}
+            />
+          ) : (
+            <MaterialCommunityIcons
+              name={task.completed ? "undo-variant" : "check"}
+              size={16}
+              color={task.completed ? AppColors.muted : AppColors.accent}
+            />
+          )}
+          <Text
+            style={[
+              styles.completeButtonText,
+              task.completed && styles.undoButtonText,
+            ]}
+          >
+            {isSaving ? "Saving" : task.completed ? "Undo" : "Mark complete"}
+          </Text>
         </Pressable>
       </View>
-      {isExpanded && (
-        <View
-          style={{
-            width: "100%",
-            paddingHorizontal: 40,
-            justifyContent: "center",
-            alignItems: "center",
-          }}
-        >
-          {description &&
-            renderTextContent(description, {
-              fontSize: 12,
-              color: isChecked ? "#A1A1AA" : colors.text,
-              // textDecorationLine: isChecked ? "line-through" : "none",
-              textDecorationColor: "#b89b5e",
-              letterSpacing: 1,
-              textAlign: "center",
-            })}
-          {task?.estimated_minutes != null &&
-            renderTextContent(
-              `Estimated Time: ${formatTime(task.estimated_minutes)}`,
-              {
-                fontSize: 12,
-                fontWeight: 600,
-                color: isChecked ? "#A1A1AA" : colors.text,
-                // textDecorationLine: isChecked ? "line-through" : "none",
-                textDecorationColor: "#b89b5e",
-                letterSpacing: 1,
-                paddingVertical: 5,
-              },
-            )}
+
+      {errorMessage ? (
+        <View style={styles.taskError}>
+          <MaterialCommunityIcons
+            name="alert-circle-outline"
+            size={15}
+            color={AppColors.danger}
+          />
+          <Text style={styles.taskErrorText}>{errorMessage}</Text>
         </View>
-      )}
+      ) : null}
     </View>
   );
-};
+}
 
 const styles = StyleSheet.create({
   headerContainer: {
-    display: "flex",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingBottom: 10,
-  },
-  titleText: {
-    fontSize: 14,
-    color: "#F5F5F5",
-    fontWeight: 600,
-    letterSpacing: 1,
-  },
-  titleSubText: {
-    fontSize: 12,
-    color: "#A1A1AA",
-    fontWeight: 600,
-  },
-  checkListItem: {
-    padding: 5,
-    display: "flex",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    marginBottom: 8,
   },
-  circle: {
-    borderRadius: 100,
-    height: 20,
-    width: 20,
-    display: "flex",
-    justifyContent: "center",
+  headerCopy: {
+    flex: 1,
+  },
+  eyebrow: {
+    color: AppColors.accent,
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1.4,
+  },
+  title: {
+    color: AppColors.text,
+    fontSize: 20,
+    fontWeight: "700",
+    marginTop: 4,
+  },
+  progressBadge: {
+    minWidth: 54,
+    height: 44,
+    paddingHorizontal: 10,
+    borderRadius: 13,
+    backgroundColor: AppColors.surfaceSoft,
     alignItems: "center",
+    justifyContent: "center",
   },
-  incomplete: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "lightgray",
+  progressBadgeText: {
+    color: AppColors.text,
+    fontSize: 13,
+    fontWeight: "700",
   },
-  complete: {
-    backgroundColor: "#b89b5e",
+  progressBadgeLabel: {
+    color: AppColors.subtle,
+    fontSize: 8,
+    fontWeight: "700",
+    letterSpacing: 1,
+    marginTop: 2,
+  },
+  progressSummary: {
+    color: AppColors.muted,
+    fontSize: 12,
+    lineHeight: 18,
+    marginBottom: 10,
+  },
+  progressTrack: {
+    height: 5,
+    borderRadius: 99,
+    backgroundColor: AppColors.surfaceSoft,
+    overflow: "hidden",
+    marginBottom: 15,
+  },
+  progressFill: {
+    height: "100%",
+    borderRadius: 99,
+    backgroundColor: AppColors.accent,
   },
   aiSummaryBox: {
     flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#2A2A2A",
-    borderWidth: 1,
-    borderColor: "#1F1F1F",
-    borderRadius: 8,
-    padding: 12,
-    marginBottom: 12,
+    alignItems: "flex-start",
     gap: 10,
+    backgroundColor: AppColors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: AppColors.border,
+    borderRadius: 15,
+    padding: 13,
+    marginBottom: 12,
+  },
+  summaryIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 10,
+    backgroundColor: AppColors.accentSoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  summaryCopy: {
+    flex: 1,
+  },
+  summaryLabel: {
+    color: AppColors.accent,
+    fontSize: 9,
+    fontWeight: "700",
+    letterSpacing: 1.2,
+    marginBottom: 4,
   },
   aiSummaryText: {
-    color: "#FFFFFF",
-    letterSpacing: 0.5,
+    color: AppColors.muted,
     fontSize: 13,
     fontWeight: "500",
+    lineHeight: 19,
+  },
+  checkinHint: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 8,
+    marginBottom: 5,
+  },
+  checkinHintText: {
     flex: 1,
+    color: AppColors.muted,
+    fontSize: 12,
     lineHeight: 18,
+  },
+  taskList: {
+    marginTop: 2,
+  },
+  taskListHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 9,
+  },
+  taskListTitle: {
+    color: AppColors.text,
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  taskListCount: {
+    color: AppColors.subtle,
+    fontSize: 11,
+  },
+  taskCard: {
+    backgroundColor: AppColors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: AppColors.border,
+    borderRadius: 16,
+    padding: 13,
+    marginBottom: 9,
+  },
+  completedTaskCard: {
+    backgroundColor: AppColors.surface,
+  },
+  taskHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+  },
+  taskStatus: {
+    width: 22,
+    height: 22,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 1,
+  },
+  taskStatusComplete: {
+    backgroundColor: AppColors.accent,
+  },
+  taskTitle: {
+    flex: 1,
+    color: AppColors.text,
+    fontSize: 14,
+    fontWeight: "600",
+    lineHeight: 20,
+  },
+  taskTitleComplete: {
+    color: AppColors.muted,
+    textDecorationLine: "line-through",
+  },
+  taskDescription: {
+    color: AppColors.muted,
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 8,
+    marginLeft: 32,
+  },
+  taskFooter: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 12,
+  },
+  estimatedTime: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    flex: 1,
+  },
+  estimatedTimeText: {
+    color: AppColors.subtle,
+    fontSize: 11,
+  },
+  completeButton: {
+    minHeight: 38,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingHorizontal: 11,
+    borderRadius: 12,
+    backgroundColor: AppColors.accentSoft,
+    borderWidth: 1,
+    borderColor: "#3D4539",
+  },
+  undoButton: {
+    backgroundColor: AppColors.surface,
+    borderColor: AppColors.border,
+  },
+  savingButton: {
+    opacity: 0.7,
+  },
+  completeButtonText: {
+    color: AppColors.accent,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  undoButtonText: {
+    color: AppColors.muted,
+  },
+  taskError: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 9,
+  },
+  taskErrorText: {
+    color: AppColors.danger,
+    fontSize: 12,
+  },
+  emptyState: {
+    alignItems: "center",
+    paddingTop: 16,
+    paddingBottom: 4,
+    paddingHorizontal: 12,
+  },
+  emptyIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 16,
+    backgroundColor: AppColors.surfaceRaised,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 11,
+  },
+  emptyTitle: {
+    color: AppColors.text,
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  emptyText: {
+    color: AppColors.muted,
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: "center",
+    marginTop: 5,
+  },
+  managePlanButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginTop: 9,
+    borderRadius: 12,
+    backgroundColor: AppColors.surfaceSoft,
+  },
+  managePlanText: {
+    color: AppColors.accent,
+    fontSize: 12,
+    fontWeight: "700",
   },
 });

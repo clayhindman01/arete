@@ -2,17 +2,30 @@ import Button from "@/components/ui/Button";
 import ButtonGroup from "@/components/ui/ButtonGroup";
 import Loader from "@/components/ui/Loader";
 import TextField from "@/components/ui/TextField";
+import TaskReview, { AddTaskButton } from "@/components/ui/TaskReview";
 import { generateAdaptiveDailyPlan } from "@/lib/ai";
 import { trackEvent } from "@/lib/analytics";
 import { getCurrentUser } from "@/lib/auth";
 import {
+  applyRecurringChanges,
+  canAdaptRecurringPlan,
+  parseAdaptivePlan,
+  previousSevenDays,
+  type AdaptivePlan,
+} from "@/lib/adaptivePlan";
+import { parseCheckInTasks } from "@/lib/checkInTasks";
+import {
   createDailyCheckIn,
+  getActivePlan,
   getRecentDailyPlans,
   saveAdaptiveDailyPlan,
+  updateRecurringPlan,
 } from "@/lib/db";
 import { TaskValidationErrors, validateTask } from "@/lib/taskValidation";
 import { getCurrentDateWithTimezoneOffset } from "@/lib/utils";
 import { AVAILABLE_TIME_OPTIONS, AvailableTime } from "@/types/onboarding";
+import type { PlanGeneration } from "@/types/PlanGeneration";
+import { AppColors } from "@/constants/theme";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useTheme } from "@react-navigation/native";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -34,7 +47,8 @@ export type YesterdayDifficulty =
   | "easy"
   | "about-right"
   | "difficult"
-  | "very-difficult";
+  | "very-difficult"
+  | "didnt-complete";
 export type EnergyScale = 1 | 2 | 3 | 4 | 5;
 
 export const YESTERDAY_DIFFICULTY_OPTIONS = [
@@ -43,6 +57,7 @@ export const YESTERDAY_DIFFICULTY_OPTIONS = [
   { label: "About Right", value: "about-right" as YesterdayDifficulty },
   { label: "Difficult", value: "difficult" as YesterdayDifficulty },
   { label: "Very Difficult", value: "very-difficult" as YesterdayDifficulty },
+  { label: "Didn't Complete", value: "didnt-complete" as YesterdayDifficulty },
 ];
 
 export const ENERGY_SCALE = [
@@ -69,11 +84,19 @@ type PlannedTask = {
   description: string;
   estimated_minutes: number;
   completed?: boolean;
+  completed_at?: string | null;
 };
 
 export default function CheckIn() {
   const [currentStep, setCurrentStep] = useState<StepType>(1);
-  const checkInTrackedRef = useRef(false);
+  const savingRef = useRef(false);
+  const savedSteps = useRef({ recurring: false, daily: false, checkIn: false });
+  const [saveStarted, setSaveStarted] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [recurringSource, setRecurringSource] = useState<{
+    id: string;
+    plan: PlanGeneration;
+  } | null>(null);
   const params = useLocalSearchParams();
   const [checkInValue, setCheckInValue] = useState<CheckInValue>({
     yesterdayDifficulty: null,
@@ -86,17 +109,16 @@ export default function CheckIn() {
   });
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [difficultyNoteError, setDifficultyNoteError] = useState<string>("");
+  const [generationError, setGenerationError] = useState("");
   const [taskErrors, setTaskErrors] = useState<
     Record<number, TaskValidationErrors>
   >({});
   const [reviewError, setReviewError] = useState<string>("");
   const [editingTaskIndex, setEditingTaskIndex] = useState<number | null>(null);
-  const [generatedPlan, setGeneratedPlan] = useState<{
-    summary: string;
-    tasks: PlannedTask[];
-  }>({
+  const [generatedPlan, setGeneratedPlan] = useState<AdaptivePlan>({
     summary: "",
     tasks: [],
+    recurring_changes: [],
   });
 
   const router = useRouter();
@@ -117,6 +139,12 @@ export default function CheckIn() {
   }
 
   function continueFromDifficultyStep() {
+    if (checkInValue.yesterdayDifficulty === "didnt-complete") {
+      setDifficultyNoteError("");
+      setCurrentStep(2);
+      return;
+    }
+
     const requiresNote =
       checkInValue.yesterdayDifficulty !== null &&
       checkInValue.yesterdayDifficulty !== "about-right";
@@ -180,49 +208,68 @@ export default function CheckIn() {
       tasks: previousPlan.tasks.filter((_, taskIndex) => taskIndex !== index),
     }));
 
-    if (editingTaskIndex === index) {
-      setEditingTaskIndex(null);
+    setEditingTaskIndex((current) =>
+      current === null ? null : current === index ? null : current > index ? current - 1 : current,
+    );
+    setTaskErrors((previous) =>
+      Object.fromEntries(
+        Object.entries(previous)
+          .filter(([key]) => Number(key) !== index)
+          .map(([key, errors]) => [
+            Number(key) > index ? Number(key) - 1 : Number(key),
+            errors,
+          ]),
+      ),
+    );
+  }
+
+  async function submitCheckIn(checkIn: CheckInValue) {
+    setIsLoading(true);
+    setGenerationError("");
+
+    try {
+      const tasks = parseCheckInTasks(params.todaysTasks);
+      const user = await getCurrentUser();
+      if (!user?.id) {
+        throw new Error("A signed-in user is required to generate a plan.");
+      }
+
+      const [recentPlans, activePlan] = await Promise.all([
+        getRecentDailyPlans(user.id),
+        getActivePlan(),
+      ]);
+      const recurringPlan = activePlan.plan_json as PlanGeneration;
+      const today = getCurrentDateWithTimezoneOffset();
+      const history = previousSevenDays(recentPlans, today);
+      const recurringAllowed = canAdaptRecurringPlan(recurringPlan, history, today);
+      const res = await generateAdaptiveDailyPlan({
+        tasks,
+        recentPlans: history,
+        recurringPlan,
+        recurringAllowed,
+        checkIn,
+      });
+      const normalizedPlan = parseAdaptivePlan(res.text, tasks, recurringPlan, recurringAllowed);
+
+      if (!normalizedPlan.summary && normalizedPlan.tasks.length === 0) {
+        throw new Error("The updated plan did not contain any tasks.");
+      }
+
+      setGeneratedPlan(normalizedPlan);
+      setRecurringSource({ id: activePlan.id, plan: recurringPlan });
+      setCurrentStep(6);
+    } catch (error) {
+      console.error("Error generating adaptive plan:", error);
+      setGenerationError(
+        "We couldn't create your updated plan. Your answers are saved here; please try again.",
+      );
+    } finally {
+      setIsLoading(false);
     }
   }
 
-  async function submitCheckIn(checkIn: any) {
-    setIsLoading(true);
-
-    const user = await getCurrentUser();
-    const recentPlans = await getRecentDailyPlans(user.id);
-
-    generateAdaptiveDailyPlan({
-      tasks: JSON.parse(params.todaysTasks as string),
-      recentPlans,
-      checkIn,
-    })
-      .then(async (res) => {
-        const parsedPlan = JSON.parse(res.text);
-        const normalizedPlan = {
-          summary: parsedPlan.summary ?? "",
-          tasks: Array.isArray(parsedPlan.tasks)
-            ? parsedPlan.tasks.map((task: any) => ({
-                id: task.id,
-                title: task.title ?? "",
-                description: task.description ?? "",
-                estimated_minutes: Number(task.estimated_minutes ?? 30),
-                completed: Boolean(task.completed),
-              }))
-            : [],
-        };
-
-        setGeneratedPlan(normalizedPlan);
-        setCurrentStep(6);
-        setIsLoading(false);
-      })
-      .catch((error) => {
-        console.error("Error generating adaptive plan:", error);
-        setIsLoading(false);
-      });
-  }
-
   async function saveReviewedPlan() {
-    if (checkInTrackedRef.current) {
+    if (savingRef.current || !recurringSource) {
       return;
     }
 
@@ -244,35 +291,50 @@ export default function CheckIn() {
 
     setReviewError("");
 
-    await createDailyCheckIn(checkInValue);
-    checkInTrackedRef.current = true;
+    savingRef.current = true;
+    setIsSaving(true);
+    try {
+      const user = await getCurrentUser();
+      if (!user?.id) throw new Error("A signed-in user is required.");
+      if (!savedSteps.current.recurring) {
+        if (generatedPlan.recurring_changes.length) {
+          await updateRecurringPlan(
+            recurringSource.id,
+            recurringSource.plan,
+            applyRecurringChanges(recurringSource.plan, generatedPlan.recurring_changes, getCurrentDateWithTimezoneOffset()),
+          );
+          setSaveStarted(true);
+        }
+        savedSteps.current.recurring = true;
+      }
+      if (!savedSteps.current.daily) {
+        setSaveStarted(true);
+        await saveAdaptiveDailyPlan(generatedPlan, user.id);
+        savedSteps.current.daily = true;
+      }
+      if (!savedSteps.current.checkIn) {
+        await createDailyCheckIn(checkInValue);
+        savedSteps.current.checkIn = true;
+      }
 
-    const user = await getCurrentUser();
-    await saveAdaptiveDailyPlan(
-      {
-        summary: generatedPlan.summary,
-        tasks: generatedPlan.tasks
-          .filter((task) => task.title.trim() || task.description.trim())
-          .map((task) => ({
-            ...task,
-            title: task.title.trim() || "Untitled task",
-            description: task.description.trim(),
-            estimated_minutes: Number(task.estimated_minutes) || 30,
-            completed: Boolean(task.completed),
-          })),
-      },
-      user.id,
-    );
+      void trackEvent("daily_check_in_completed", {
+        date: getCurrentDateWithTimezoneOffset(),
+      });
 
-    void trackEvent("daily_check_in_completed", {
-      date: getCurrentDateWithTimezoneOffset(),
-    });
-
-    setCurrentStep(1);
-    router.replace({
-      pathname: "/(tabs)",
-      params: { dailyCheckInCompleted: "true", shouldShowIntro: "false" },
-    });
+      setCurrentStep(1);
+      router.replace({
+        pathname: "/(tabs)",
+        params: { dailyCheckInCompleted: "true", shouldShowIntro: "false" },
+      });
+    } catch (error) {
+      console.error("Error saving check-in:", error);
+      setReviewError(
+        "We couldn't finish saving your check-in. Please try again; if your recurring plan changed elsewhere, restart the check-in.",
+      );
+    } finally {
+      savingRef.current = false;
+      setIsSaving(false);
+    }
   }
 
   if (isLoading) {
@@ -280,15 +342,17 @@ export default function CheckIn() {
   }
 
   return (
-    <SafeAreaView style={[styles.page, { backgroundColor: "#09090B" }]}>
+    <SafeAreaView style={[styles.page, { backgroundColor: AppColors.background }]}>
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={styles.container}
       >
-        <CheckInHeader
-          currentStep={currentStep}
-          setCurrentStep={setCurrentStep}
-        />
+        {!saveStarted && !isSaving && (
+          <CheckInHeader
+            currentStep={currentStep}
+            setCurrentStep={setCurrentStep}
+          />
+        )}
         <View style={styles.content}>
           {currentStep === 1 && (
             <View style={styles.buttonGap}>
@@ -306,10 +370,18 @@ export default function CheckIn() {
 
           {currentStep === 1.5 && (
             <View style={styles.buttonGap}>
-              <Text style={styles.stepTitle}>What was off about the plan?</Text>
+              <Text style={styles.stepTitle}>
+                {checkInValue.yesterdayDifficulty === "didnt-complete"
+                  ? "Did anything prevent you from completing yesterday's plan? (optional)"
+                  : "What was off about the plan?"}
+              </Text>
 
               <TextField
-                placeholder="Tell us what felt off about yesterday's plan"
+                placeholder={
+                  checkInValue.yesterdayDifficulty === "didnt-complete"
+                    ? "Tell us why yesterday's plan wasn't completed"
+                    : "Tell us what felt off about yesterday's plan"
+                }
                 value={checkInValue.yesterdayDifficultyNote}
                 onChangeText={(text) => {
                   setCheckInValue({
@@ -385,8 +457,16 @@ export default function CheckIn() {
                 }}
               />
               <View style={styles.actions}>
+                {generationError ? (
+                  <Text
+                    style={styles.errorText}
+                    accessibilityRole="alert"
+                  >
+                    {generationError}
+                  </Text>
+                ) : null}
                 <Button
-                  label="Next"
+                  label={generationError ? "Try again" : "Next"}
                   type="primary"
                   onPress={() => submitCheckIn(checkInValue)}
                 />
@@ -433,6 +513,7 @@ export default function CheckIn() {
           {currentStep === 6 && (
             <ScrollView
               contentContainerStyle={styles.reviewScrollContent}
+              keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={true}
             >
               <Text style={styles.stepTitle}>Review updated plan</Text>
@@ -446,12 +527,39 @@ export default function CheckIn() {
                   </Text>
                 </View>
 
+                {generatedPlan.recurring_changes.length > 0 && (
+                  <View style={styles.reviewScrollContent}>
+                    <Text style={styles.stepSubtitle}>Changes to your recurring plan</Text>
+                    {generatedPlan.recurring_changes.map((change, index) => {
+                      const original = recurringSource?.plan.commitments[change.commitment_index]
+                        ?.routines[change.routine_index]?.tasks[change.task_index];
+                      return (
+                        <View key={`${change.commitment_index}-${change.routine_index}-${change.task_index}`} style={styles.reviewTaskCard}>
+                          <Text style={styles.cardLabel}>{original?.title} → {change.title}</Text>
+                          <Text style={styles.taskSummaryDescription}>Current: {original?.description}</Text>
+                          <Text style={styles.taskSummaryDescription}>Suggested:</Text>
+                          <Text style={styles.taskSummaryDescription}>{change.description}</Text>
+                          <Text style={styles.taskSummaryMeta}>{original?.estimated_minutes} → {change.estimated_minutes} min</Text>
+                          <Text style={styles.taskSummaryDescription}>{change.reason}</Text>
+                          {!saveStarted && !isSaving && (
+                            <TouchableOpacity onPress={() => setGeneratedPlan((plan) => ({
+                              ...plan,
+                              recurring_changes: plan.recurring_changes.filter((_, i) => i !== index),
+                            }))}>
+                              <Text style={styles.removeTaskText}>Keep current recurring task</Text>
+                            </TouchableOpacity>
+                          )}
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
+
                 <View style={styles.reviewHeaderRow}>
                   <Text style={styles.stepSubtitle}>Checklist</Text>
-                  <Button
-                    label="Add task"
-                    type="secondary"
+                  <AddTaskButton
                     onPress={addGeneratedTask}
+                    disabled={saveStarted || isSaving}
                   />
                 </View>
 
@@ -459,115 +567,35 @@ export default function CheckIn() {
                   const isEditing = editingTaskIndex === index;
 
                   return (
-                    <View
+                    <TaskReview
                       key={`task-card-${index}`}
-                      style={styles.reviewTaskCard}
-                    >
-                      <View style={styles.taskCardHeader}>
-                        <View style={styles.taskContentColumn}>
-                          <Text style={styles.cardLabel}>
-                            {task.title || "Untitled task"}
-                          </Text>
-                          {!isEditing && (
-                            <>
-                              <Text style={styles.taskSummaryDescription}>
-                                {task.description || "No description added."}
-                              </Text>
-                              <Text style={styles.taskSummaryMeta}>
-                                {task.estimated_minutes || 30} min
-                              </Text>
-                            </>
-                          )}
-                        </View>
-
-                        <View style={styles.taskActionRow}>
-                          <TouchableOpacity
-                            onPress={() => {
-                              if (isEditing) {
-                                const errors = updateTaskError(index, task);
-                                if (Object.keys(errors).length === 0) {
-                                  setEditingTaskIndex(null);
-                                }
-                                return;
-                              }
-
-                              setEditingTaskIndex(index);
-                            }}
-                            style={styles.editTaskButton}
-                          >
-                            <Text style={styles.editTaskText}>
-                              {isEditing ? "Done" : "Edit"}
-                            </Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            onPress={() => removeGeneratedTask(index)}
-                            style={styles.removeTaskButton}
-                          >
-                            <Text style={styles.removeTaskText}>Remove</Text>
-                          </TouchableOpacity>
-                        </View>
-                      </View>
-
-                      {isEditing && (
-                        <View style={styles.taskEditor}>
-                          <Text style={styles.fieldLabel}>Title</Text>
-                          <TextField
-                            placeholder="Task title"
-                            value={task.title}
-                            error={taskErrors[index]?.title}
-                            onChangeText={(text) => {
-                              const nextTask = { ...task, title: text };
-                              updateTaskError(index, nextTask);
-                              updateGeneratedTask(index, { title: text });
-                            }}
-                          />
-
-                          <Text style={styles.fieldLabel}>Description</Text>
-                          <TextField
-                            placeholder="Task description"
-                            value={task.description}
-                            error={taskErrors[index]?.description}
-                            onChangeText={(text) => {
-                              const nextTask = { ...task, description: text };
-                              updateTaskError(index, nextTask);
-                              updateGeneratedTask(index, {
-                                description: text,
-                              });
-                            }}
-                          />
-
-                          <Text style={styles.fieldLabel}>
-                            Estimated time (minutes)
-                          </Text>
-                          <TextField
-                            placeholder="Minutes"
-                            value={String(task.estimated_minutes ?? 30)}
-                            error={taskErrors[index]?.estimated_minutes}
-                            keyboardType="numeric"
-                            onChangeText={(text) => {
-                              const nextTask = {
-                                ...task,
-                                estimated_minutes: Number(text) || 0,
-                              };
-                              updateTaskError(index, nextTask);
-                              updateGeneratedTask(index, {
-                                estimated_minutes: Number(text) || 0,
-                              });
-                            }}
-                          />
-                        </View>
-                      )}
-                    </View>
+                      task={task}
+                      editing={isEditing}
+                      errors={taskErrors[index]}
+                      readOnly={!!task.completed || saveStarted || isSaving}
+                      onEdit={() => setEditingTaskIndex(index)}
+                      onDone={() => {
+                        if (Object.keys(updateTaskError(index, task)).length === 0) {
+                          setEditingTaskIndex(null);
+                        }
+                      }}
+                      onRemove={() => removeGeneratedTask(index)}
+                      onChange={(updates) => {
+                        updateTaskError(index, { ...task, ...updates });
+                        updateGeneratedTask(index, updates);
+                      }}
+                    />
                   );
                 })}
 
-                {reviewError ? <Text>{reviewError}</Text> : null}
+                {reviewError ? <Text style={styles.errorText} accessibilityRole="alert">{reviewError}</Text> : null}
 
                 <View style={styles.actions}>
                   <Button
                     label="Save plan"
                     type="primary"
                     onPress={saveReviewedPlan}
+                    disabled={isSaving}
                   />
                 </View>
               </View>
@@ -590,7 +618,7 @@ function CheckInHeader({
   const { colors } = useTheme();
   const handleBack = () => {
     if (currentStep === 6) {
-      setCurrentStep(5 as StepType);
+      setCurrentStep(4);
       return;
     }
 
@@ -608,7 +636,12 @@ function CheckInHeader({
   };
   return (
     <View style={styles.header}>
-      <TouchableOpacity onPress={handleBack}>
+      <TouchableOpacity
+        onPress={handleBack}
+        accessibilityRole="button"
+        accessibilityLabel="Go to previous check-in step"
+        hitSlop={10}
+      >
         <MaterialCommunityIcons
           name="chevron-left"
           color={colors.text}
@@ -616,12 +649,20 @@ function CheckInHeader({
         />
       </TouchableOpacity>
 
-      <View style={styles.progressChunkContainer}>
+      <View
+        style={styles.progressChunkContainer}
+        accessibilityRole="progressbar"
+        accessibilityLabel="Check-in progress"
+        accessibilityValue={{
+          min: 1,
+          max: 4,
+          now: currentStep === 6 ? 4 : Math.floor(currentStep),
+        }}
+      >
         <ProgressChunk completed={currentStep >= 1} />
         <ProgressChunk completed={currentStep >= 2} />
         <ProgressChunk completed={currentStep >= 3} />
         <ProgressChunk completed={currentStep >= 4} />
-        <ProgressChunk completed={currentStep >= 5} />
       </View>
     </View>
   );
@@ -653,10 +694,10 @@ const styles = StyleSheet.create({
     height: 5,
     width: "17%",
     borderRadius: 10,
-    backgroundColor: "#A1A1AA",
+    backgroundColor: AppColors.surfaceSoft,
   },
   completed: {
-    backgroundColor: "#F5F5F5",
+    backgroundColor: AppColors.accent,
   },
   progressChunkContainer: {
     display: "flex",
@@ -668,17 +709,21 @@ const styles = StyleSheet.create({
     fontWeight: 600,
     letterSpacing: 1,
     textAlign: "center",
-    color: "#ecedee",
+    color: AppColors.text,
     marginBottom: 24,
   },
   stepSubtitle: {
     fontSize: 16,
-    color: "#ecedee",
+    color: AppColors.text,
     marginBottom: 8,
     textAlign: "center",
   },
   buttonGap: {
     gap: 10,
+  },
+  errorText: {
+    color: AppColors.danger,
+    marginBottom: 8,
   },
   reviewContainer: {
     flex: 1,
@@ -697,7 +742,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   cardLabel: {
-    color: "#ecedee",
+    color: AppColors.text,
     fontSize: 12,
     fontWeight: "600",
     letterSpacing: 1,
@@ -706,62 +751,17 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     flexWrap: "wrap",
   },
-  fieldLabel: {
-    color: "#a1a1aa",
-    fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: 0.5,
-    marginBottom: 4,
-    marginTop: 8,
-  },
   reviewTaskCard: {
     borderWidth: 1,
-    borderColor: "rgba(148,163,184,0.3)",
-    borderRadius: 12,
+    borderColor: AppColors.border,
+    borderRadius: 16,
     padding: 12,
     marginBottom: 12,
     gap: 4,
-    backgroundColor: "rgba(15, 23, 42, 0.4)",
-  },
-  taskCardHeader: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    marginBottom: 4,
-    gap: 12,
-  },
-  taskContentColumn: {
-    flex: 1,
-    gap: 4,
-  },
-  taskActionRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-  },
-  editTaskButton: {
-    borderWidth: 1,
-    borderColor: "rgba(148,163,184,0.5)",
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  editTaskText: {
-    color: "#e2e8f0",
-    fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: 0.5,
-  },
-  removeTaskButton: {
-    borderWidth: 1,
-    borderColor: "rgba(248, 113, 113, 0.6)",
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    backgroundColor: AppColors.surface,
   },
   removeTaskText: {
-    color: "#fca5a5",
+    color: AppColors.danger,
     fontSize: 12,
     fontWeight: "600",
     letterSpacing: 0.5,
@@ -778,7 +778,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   taskSummaryTitle: {
-    color: "#ecedee",
+    color: AppColors.text,
     fontSize: 14,
     fontWeight: "600",
     flexShrink: 1,
@@ -796,9 +796,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "600",
     marginTop: 2,
-  },
-  taskEditor: {
-    gap: 4,
   },
   actions: {
     marginTop: 24,

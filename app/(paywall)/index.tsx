@@ -1,4 +1,5 @@
 import { useProfile } from "@/lib/ProfileContext";
+import { AppColors } from "@/constants/theme";
 import {
   getCurrentOffering,
   getCustomerInfo,
@@ -137,7 +138,7 @@ export default function PaywallGate() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: "#09090B",
+    backgroundColor: AppColors.background,
   },
   errorScreen: {
     alignItems: "center",
@@ -145,14 +146,14 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   errorTitle: {
-    color: "#F4F4F5",
+    color: AppColors.text,
     fontSize: 20,
     fontWeight: "700",
     textAlign: "center",
     marginBottom: 8,
   },
   errorText: {
-    color: "#D4D4D8",
+    color: AppColors.muted,
     fontSize: 16,
     lineHeight: 24,
     textAlign: "center",
@@ -161,13 +162,13 @@ const styles = StyleSheet.create({
   },
   retryButton: {
     alignSelf: "center",
-    backgroundColor: "#8B5CF6",
+    backgroundColor: AppColors.accent,
     borderRadius: 14,
     paddingHorizontal: 24,
     paddingVertical: 14,
   },
   retryButtonText: {
-    color: "#F5F3FF",
+    color: AppColors.accentText,
     fontSize: 16,
     fontWeight: "700",
   },

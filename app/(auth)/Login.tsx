@@ -1,5 +1,8 @@
 import Button from "@/components/ui/Button";
+import AspyrLogo from "@/components/ui/AspyrLogo";
 import PulseText from "@/components/ui/PulseText";
+import PasswordInput from "@/components/ui/PasswordInput";
+import { AppColors } from "@/constants/theme";
 import { signIn } from "@/lib/auth";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
@@ -7,9 +10,11 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Platform,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  TouchableOpacity,
   TouchableWithoutFeedback,
   View,
 } from "react-native";
@@ -57,58 +62,81 @@ export default function LoginScreen() {
         <PulseText onAnimationComplete={() => setShowIntro("false")} />
       ) : (
         <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-          <View style={styles.inner}>
-            <Text style={styles.title}>ASPYR</Text>
-            <Text style={styles.subtitle}>
-              Small Commitments. Sustained Growth.
-            </Text>
-
-            <TextInput
-              style={styles.input}
-              value={email}
-              onChangeText={setEmail}
-              placeholder="Email"
-              placeholderTextColor="#64748b"
-              keyboardType="email-address"
-              autoCapitalize="none"
-            />
-
-            <TextInput
-              style={styles.input}
-              value={password}
-              onChangeText={setPassword}
-              placeholder="Password"
-              placeholderTextColor="#64748b"
-              secureTextEntry
-            />
-
-            {error && <ErrorComponent label={error.message} />}
-            {error ? (
-              <Text
-                style={styles.forgotPassword}
-                onPress={() => router.navigate("/(auth)/ResetPassword")}
-              >
-                Forgot your password?
-              </Text>
-            ) : null}
-
-            <Button type="primary" onPress={logIn} label="Log In" />
-            <View style={styles.dividerRow}>
-              <View style={styles.line} />
-              <Text style={styles.dividerText}>or</Text>
-              <View style={styles.line} />
+          <ScrollView
+            contentContainerStyle={styles.inner}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <View style={styles.brandRow}>
+              <AspyrLogo size={46} />
+              <View>
+                <Text style={styles.brandName}>ASPYR</Text>
+                <Text style={styles.brandTagline}>GROW AT YOUR OWN PACE</Text>
+              </View>
             </View>
 
-            <Button
-              label="Create New Account"
-              type="secondary"
-              onPress={() => router.navigate("/(auth)/Signup")}
-            />
+            <View style={styles.heading}>
+              <Text style={styles.title}>Welcome back</Text>
+              <Text style={styles.subtitle}>
+                Pick up where you left off.
+              </Text>
+            </View>
+
+            <View style={styles.form}>
+              <Text style={styles.fieldLabel}>Email</Text>
+              <TextInput
+                style={styles.input}
+                value={email}
+                onChangeText={setEmail}
+                placeholder="you@example.com"
+                placeholderTextColor={AppColors.subtle}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                textContentType="emailAddress"
+              />
+
+              <Text style={styles.fieldLabel}>Password</Text>
+              <PasswordInput
+                style={styles.input}
+                value={password}
+                onChangeText={setPassword}
+                placeholder="Enter your password"
+                placeholderTextColor={AppColors.subtle}
+                textContentType="password"
+                onSubmitEditing={logIn}
+              />
+
+              <TouchableOpacity
+                style={styles.forgotPassword}
+                accessibilityRole="link"
+                onPress={() => router.navigate("/(auth)/ResetPassword")}
+              >
+                <Text style={styles.forgotPasswordText}>
+                  Forgot your password?
+                </Text>
+              </TouchableOpacity>
+
+              {error && <ErrorComponent label={error.message} />}
+
+              <Button type="primary" onPress={logIn} label="Log In" />
+              <View style={styles.dividerRow}>
+                <View style={styles.line} />
+                <Text style={styles.dividerText}>or</Text>
+                <View style={styles.line} />
+              </View>
+
+              <Button
+                label="Create an account"
+                type="secondary"
+                onPress={() => router.navigate("/(auth)/Signup")}
+              />
+            </View>
 
             <Text style={styles.footer}>
-              By continuing you agree to Aspyr Terms & Privacy Policy
+              By continuing you agree to Aspyr Terms &amp; Privacy Policy
             </Text>
-          </View>
+          </ScrollView>
         </TouchableWithoutFeedback>
       )}
     </KeyboardAvoidingView>
@@ -118,94 +146,100 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#020617",
+    backgroundColor: AppColors.background,
   },
   inner: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: "center",
-    padding: 20,
+    paddingHorizontal: 24,
+    paddingVertical: 36,
+    width: "100%",
+    maxWidth: 520,
+    alignSelf: "center",
   },
-  card: {
-    borderRadius: 16,
-    padding: 24,
+  brandRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginBottom: 42,
+  },
+  brandName: {
+    color: AppColors.text,
+    fontSize: 15,
+    fontWeight: "800",
+    letterSpacing: 2.5,
+  },
+  brandTagline: {
+    color: AppColors.subtle,
+    fontSize: 9,
+    fontWeight: "700",
+    letterSpacing: 1.1,
+    marginTop: 4,
+  },
+  heading: {
+    marginBottom: 25,
   },
   title: {
-    fontSize: 32,
-    fontWeight: "600",
-    color: "#ebc27b",
-    textAlign: "center",
-    marginBottom: 6,
-    letterSpacing: 5,
-    lineHeight: 50,
+    color: AppColors.text,
+    fontSize: 31,
+    fontWeight: "700",
+    letterSpacing: -0.5,
   },
   subtitle: {
-    fontSize: 14,
-    color: "#94a3b8",
-    textAlign: "center",
-    marginBottom: 20,
+    color: AppColors.muted,
+    fontSize: 15,
+    marginTop: 7,
   },
-  label: {
+  form: {
+    gap: 10,
+  },
+  fieldLabel: {
+    color: AppColors.muted,
     fontSize: 13,
-    color: "#cbd5e1",
-    marginBottom: 6,
+    fontWeight: "600",
+    marginTop: 5,
   },
   input: {
-    backgroundColor: "#020617",
+    backgroundColor: AppColors.surface,
     borderWidth: 1,
-    borderColor: "rgba(148,163,184,0.3)",
-    borderRadius: 10,
-    padding: 12,
-    color: "#fff",
-    marginBottom: 14,
-    letterSpacing: 1,
+    borderColor: AppColors.border,
+    borderRadius: 15,
+    paddingHorizontal: 16,
+    paddingVertical: 15,
+    color: AppColors.text,
+    fontSize: 15,
+    marginBottom: 5,
   },
-  primaryButton: {
-    backgroundColor: "#3b82f6",
-    padding: 14,
-    borderRadius: 10,
-    alignItems: "center",
-    marginTop: 6,
+  forgotPassword: {
+    alignSelf: "flex-end",
+    paddingVertical: 7,
+    marginBottom: 6,
   },
-  primaryButtonText: {
-    color: "#fff",
+  forgotPasswordText: {
+    color: AppColors.accent,
+    fontSize: 13,
     fontWeight: "600",
   },
   dividerRow: {
     flexDirection: "row",
     alignItems: "center",
-    marginVertical: 18,
+    marginVertical: 6,
   },
   line: {
     flex: 1,
     height: 1,
-    backgroundColor: "rgba(148,163,184,0.2)",
+    backgroundColor: AppColors.border,
   },
   dividerText: {
-    color: "#64748b",
-    marginHorizontal: 10,
+    color: AppColors.subtle,
+    marginHorizontal: 12,
     fontSize: 12,
   },
-  secondaryButton: {
-    borderWidth: 1,
-    borderColor: "rgba(148,163,184,0.3)",
-    padding: 12,
-    borderRadius: 10,
-    alignItems: "center",
-    marginBottom: 10,
-  },
-  secondaryButtonText: {
-    color: "#e2e8f0",
-  },
-  forgotPassword: {
-    color: "#93c5fd",
-    textAlign: "center",
-    marginBottom: 14,
-    textDecorationLine: "underline",
-  },
   footer: {
-    marginTop: 16,
+    marginTop: 27,
     fontSize: 11,
-    color: "#64748b",
+    lineHeight: 17,
+    color: AppColors.subtle,
     textAlign: "center",
   },
 });

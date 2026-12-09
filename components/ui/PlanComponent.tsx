@@ -1,4 +1,5 @@
 import { Commitments, DaysOfWeek } from "@/types/PlanGeneration";
+import { AppColors } from "@/constants/theme";
 import { useTheme } from "@react-navigation/native";
 import { useEffect, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
@@ -130,7 +131,7 @@ const CheckListItem = ({
     return `${hours}h ${mins}m`;
   };
 
-  const incompleteColor = "#7d7d88";
+  const incompleteColor = AppColors.subtle;
 
   return (
     <TouchableOpacity onPress={onToggle} style={styles.checkListItem}>
@@ -227,14 +228,12 @@ const styles = StyleSheet.create({
     display: "flex",
     justifyContent: "center",
     alignItems: "center",
-    // backgroundColor: "#b89b5e",
-    // backgroundColor: "#A1A1AA",
   },
   incomplete: {
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "lightgray",
+    borderColor: AppColors.subtle,
   },
   complete: {
-    backgroundColor: "#b89b5e",
+    backgroundColor: AppColors.accent,
   },
 });

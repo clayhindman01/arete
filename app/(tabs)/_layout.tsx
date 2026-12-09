@@ -34,6 +34,12 @@ export default function TabLayout() {
           href: null,
         }}
       />
+      <Tabs.Screen
+        name="Notifications"
+        options={{
+          href: null,
+        }}
+      />
       {/*<Tabs.Screen
         name="Workout"
         options={{

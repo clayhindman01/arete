@@ -1,4 +1,4 @@
-import { useTheme } from "@react-navigation/native";
+import { AppColors } from "@/constants/theme";
 import { StyleSheet, Text, View } from "react-native";
 import Card from "../ui/Card";
 
@@ -9,34 +9,12 @@ export default function InsightsTile({
   aiSummary: string;
   title?: string;
 }) {
-  const { colors } = useTheme();
   return (
     <Card>
       <View style={styles.headerContainer}>
-        <Text style={[styles.titleText, { color: colors.text }]}>{title}</Text>
+        <Text style={styles.titleText}>{title}</Text>
       </View>
-      <View
-        style={{
-          display: "flex",
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 5,
-          paddingBottom: 5,
-        }}
-      >
-        <Text
-          style={{
-            textAlign: "justify",
-            color: colors.text,
-            letterSpacing: 0,
-            lineHeight: 18,
-            fontSize: 14,
-            fontWeight: 600,
-          }}
-        >
-          {aiSummary}
-        </Text>
-      </View>
+      <Text style={styles.summary}>{aiSummary}</Text>
     </Card>
   );
 }
@@ -46,13 +24,18 @@ const styles = StyleSheet.create({
     display: "flex",
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    paddingBottom: 10,
+    justifyContent: "flex-start",
+    paddingBottom: 12,
   },
   titleText: {
-    fontSize: 16,
-    color: "#F5F5F5",
-    fontWeight: 600,
-    letterSpacing: 1,
+    color: AppColors.accent,
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1.4,
+  },
+  summary: {
+    color: AppColors.text,
+    fontSize: 14,
+    lineHeight: 21,
   },
 });

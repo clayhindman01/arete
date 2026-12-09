@@ -11,6 +11,7 @@ export type Tasks = {
   estimated_minutes: number;
   one_word_description: string;
   completed: boolean;
+  completed_at?: string | null;
 };
 
 export type DaysOfWeek = "Su" | "M" | "T" | "W" | "Th" | "F" | "S";
@@ -30,4 +31,5 @@ export type Commitments = {
 export type PlanGeneration = {
   goal: Goal;
   commitments: Commitments[];
+  last_recurring_adaptation_date?: string;
 };

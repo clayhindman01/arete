@@ -1,4 +1,5 @@
 import { Text, View } from "react-native";
+import { AppColors } from "@/constants/theme";
 
 export const handleError = (error: ErrorType) => {
   return {
@@ -15,15 +16,19 @@ export interface ErrorType {
 export const ErrorComponent = ({ label }: { label: string }) => {
   return (
     <View
+      accessibilityRole="alert"
       style={{
-        backgroundColor: "#cb4d4d",
-        marginVertical: 10,
-        padding: 14,
-        borderRadius: 10,
-        alignItems: "center",
+        backgroundColor: "#321D1B",
+        borderColor: "#68403B",
+        borderWidth: 1,
+        marginVertical: 8,
+        padding: 13,
+        borderRadius: 14,
       }}
     >
-      <Text>{label}</Text>
+      <Text style={{ color: AppColors.danger, fontSize: 13, lineHeight: 19 }}>
+        {label}
+      </Text>
     </View>
   );
 };

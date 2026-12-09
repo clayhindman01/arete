@@ -1,4 +1,5 @@
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { AppColors } from "@/constants/theme";
 
 type LoaderProps = {
   size?: "small" | "large" | number;
@@ -10,7 +11,7 @@ type LoaderProps = {
 
 export default function Loader({
   size = "large",
-  color = "#A1A1AA",
+  color = AppColors.accent,
   text,
   fullScreen = false,
   style,
@@ -37,7 +38,7 @@ const styles = StyleSheet.create({
   },
   text: {
     marginTop: 8,
-    color: "#f4f7fb",
+    color: AppColors.text,
     fontSize: 14,
     fontWeight: "500",
   },

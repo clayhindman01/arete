@@ -1,6 +1,6 @@
-import { useRouter } from "expo-router";
 import { ReactNode } from "react";
 import { StyleSheet, Text, TouchableOpacity } from "react-native";
+import { AppColors } from "@/constants/theme";
 
 type ButtonProps = {
   label: string;
@@ -17,7 +17,6 @@ export default function Button({
   onPress = () => null,
   disabled = false,
 }: ButtonProps) {
-  const router = useRouter();
   const handlePress = () => {
     if (disabled) return;
     onPress && onPress();
@@ -34,6 +33,9 @@ export default function Button({
       }
       onPress={handlePress}
       disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
     >
       <Text
         style={
@@ -53,44 +55,41 @@ export default function Button({
 
 const styles = StyleSheet.create({
   primaryButton: {
-    backgroundColor: "#b89b5e",
-    padding: 14,
-    borderRadius: 10,
+    backgroundColor: AppColors.accent,
+    paddingHorizontal: 20,
+    paddingVertical: 15,
+    borderRadius: 15,
     alignItems: "center",
   },
   primaryButtonText: {
-    color: "#000",
-    fontSize: 16,
-    fontWeight: "600",
-    letterSpacing: 1,
-    lineHeight: 25,
+    color: AppColors.accentText,
+    fontSize: 15,
+    fontWeight: "700",
   },
   secondaryButton: {
     borderWidth: 1,
-    borderColor: "rgba(148,163,184,0.3)",
-    padding: 12,
-    borderRadius: 10,
+    borderColor: AppColors.border,
+    backgroundColor: AppColors.surfaceRaised,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderRadius: 15,
     alignItems: "center",
   },
   secondaryButtonText: {
-    color: "#e2e8f0",
-    fontSize: 16,
+    color: AppColors.text,
+    fontSize: 15,
     fontWeight: "600",
-    letterSpacing: 1,
-    lineHeight: 25,
   },
   disabledButton: {
-    backgroundColor: "#6b6b6b",
-    padding: 14,
-    borderRadius: 10,
+    backgroundColor: AppColors.surfaceSoft,
+    paddingHorizontal: 20,
+    paddingVertical: 15,
+    borderRadius: 15,
     alignItems: "center",
-    opacity: 0.7,
   },
   disabledButtonText: {
-    color: "#d1d1d1",
-    fontSize: 16,
+    color: AppColors.subtle,
+    fontSize: 15,
     fontWeight: "600",
-    letterSpacing: 1,
-    lineHeight: 25,
   },
 });

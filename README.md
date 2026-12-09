@@ -2,6 +2,16 @@
 
 This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
 
+## Reminders
+
+On iOS and Android, reminders are opt-in, including when running in a simulator or emulator. Settings lets you choose separate times for the morning check-in and evening plan. The weekly recap reminder is set for Sunday at 9:00 a.m. local time and can be turned off. The app combines an earlier daily reminder within an hour with the weekly reminder.
+
+Reminders are scheduled locally only when this device knows they are relevant. They may stop if you do not open the app, and changes made on another device may not be reflected until this device reconnects. Notification permission can also be managed in device settings.
+
+## Adaptive check-ins
+
+Check-ins consider completed and incomplete tasks in the previous seven local calendar days, alongside your feedback and today's capacity. Missing days are not treated as failures. Suggested changes to recurring tasks are shown separately for review and can be declined; accepted changes shape future daily plans. Recurring adjustments require at least two days with tasks and are spaced at least seven days apart, so a single difficult day or the same history does not repeatedly escalate or reduce the plan.
+
 ## Get started
 
 1. Install dependencies

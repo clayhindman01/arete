@@ -1,6 +1,8 @@
+import AspyrLogo from "@/components/ui/AspyrLogo";
 import { useTheme } from "@react-navigation/native";
 import React, { useEffect, useRef } from "react";
-import { Animated, Image, StyleSheet, View } from "react-native";
+import { Animated, StyleSheet, View } from "react-native";
+import { AppColors } from "@/constants/theme";
 
 type PulseTextProps = {
   onAnimationComplete?: () => void;
@@ -63,10 +65,7 @@ export default function PulseText({ onAnimationComplete }: PulseTextProps) {
             { transform: [{ translateX: logoOffsetX }] },
           ]}
         >
-          <Image
-            source={require("@/assets/images/logo.png")}
-            style={styles.logo}
-          />
+          <AspyrLogo size={54} />
         </Animated.View>
         <Animated.Text
           style={[
@@ -78,7 +77,7 @@ export default function PulseText({ onAnimationComplete }: PulseTextProps) {
             },
           ]}
         >
-          SPYR
+          ASPYR
         </Animated.Text>
       </Animated.View>
     </View>
@@ -90,7 +89,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "transparent",
+    backgroundColor: AppColors.background,
   },
   logoRow: {
     flexDirection: "row",
@@ -101,17 +100,12 @@ const styles = StyleSheet.create({
   logoWrap: {
     justifyContent: "center",
     alignItems: "center",
-    marginLeft: 50,
-  },
-  logo: {
-    width: 75,
-    height: 75,
-    // resizeMode: "contain",
+    marginLeft: 44,
   },
   text: {
-    fontSize: 56,
+    fontSize: 38,
     fontWeight: "700",
-    letterSpacing: 12,
+    letterSpacing: 8,
     marginLeft: 0,
   },
 });

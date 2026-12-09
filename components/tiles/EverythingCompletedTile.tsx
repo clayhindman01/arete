@@ -1,20 +1,23 @@
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { StyleSheet, Text, View } from "react-native";
+import { AppColors } from "@/constants/theme";
 import Card from "../ui/Card";
 
 export default function EverythingCompletedTile() {
   return (
-    <Card style={{ backgroundColor: "rgba(34, 197, 94, 0.08)" }}>
+    <Card style={styles.card}>
       <View style={styles.container}>
-        <MaterialCommunityIcons
-          name="check-circle-outline"
-          color="rgba(34, 197, 94, 0.7)"
-          size={50}
-        />
-        <View style={{ paddingHorizontal: 10, width: "90%" }}>
-          <Text style={styles.titleText}>TODAY COMPLETE</Text>
+        <View style={styles.iconWrap}>
+          <MaterialCommunityIcons
+            name="check"
+            color={AppColors.accentText}
+            size={22}
+          />
+        </View>
+        <View style={styles.copy}>
+          <Text style={styles.titleText}>You showed up for yourself.</Text>
           <Text style={styles.subText}>
-            You're making progress towards your goal! Keep it up tomorrow.
+            Today's plan is complete. Let that be enough for today.
           </Text>
         </View>
       </View>
@@ -23,22 +26,35 @@ export default function EverythingCompletedTile() {
 }
 
 const styles = StyleSheet.create({
+  card: {
+    backgroundColor: AppColors.accentSoft,
+    borderColor: "#3D4539",
+  },
   container: {
-    flex: 1,
-    display: "flex",
     flexDirection: "row",
     alignItems: "center",
+    gap: 14,
+  },
+  iconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 16,
+    backgroundColor: AppColors.accent,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  copy: {
+    flex: 1,
   },
   titleText: {
-    fontSize: 14,
-    letterSpacing: 2,
-    fontWeight: 600,
-    color: "#F5F5F5",
+    color: AppColors.text,
+    fontSize: 16,
+    fontWeight: "700",
   },
   subText: {
-    fontSize: 14,
-    color: "#A1A1AA",
-    letterSpacing: 1,
-    paddingVertical: 5,
+    color: AppColors.muted,
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 4,
   },
 });

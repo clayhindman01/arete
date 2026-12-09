@@ -3,7 +3,7 @@ import { Stack } from "expo-router";
 import "react-native-reanimated";
 import { useEffect } from "react";
 
-import { useColorScheme } from "@/hooks/use-color-scheme";
+import { AppColors } from "@/constants/theme";
 import { ProfileProvider } from "@/lib/ProfileContext";
 import { trackEvent } from "@/lib/analytics";
 import {
@@ -12,22 +12,34 @@ import {
 } from "@react-navigation/native";
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
-
   useEffect(() => {
     void trackEvent("app_opened");
   }, []);
 
   Notifications.setNotificationHandler({
     handleNotification: async () => ({
-      shouldShowAlert: true,
+      shouldShowBanner: true,
+      shouldShowList: true,
       shouldPlaySound: true,
       shouldSetBadge: true,
     }),
   });
 
+  const appTheme = {
+    ...DarkTheme,
+    colors: {
+      ...DarkTheme.colors,
+      primary: AppColors.accent,
+      background: AppColors.background,
+      card: AppColors.surface,
+      text: AppColors.text,
+      border: AppColors.border,
+      notification: AppColors.accent,
+    },
+  };
+
   return (
-    <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DarkTheme}>
+    <ThemeProvider value={appTheme}>
       <ProfileProvider>
         <Stack
           screenOptions={{

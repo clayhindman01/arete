@@ -6,6 +6,8 @@ export type WeeklyGoal = {
 
 export type WeeklyTaskRecord = {
   title?: string | null;
+  description?: string | null;
+  estimated_minutes?: number | null;
   completed?: boolean | null;
 };
 
@@ -478,7 +480,7 @@ export function buildWeeklyReport({
   for (const plan of dailyPlans) {
     for (const task of plan.daily_tasks ?? []) {
       const title =
-        (task.title ?? "Untitled commitment").trim() || "Untitled commitment";
+        (task.title ?? "Untitled task").trim() || "Untitled task";
       const current = commitmentMap.get(title) ?? { planned: 0, completed: 0 };
       current.planned += 1;
       if (task.completed) current.completed += 1;
@@ -540,7 +542,7 @@ export function buildWeeklyReport({
       energyStats.lowEnergyCompletionRate + 0.2
   ) {
     wins.push(
-      `You were much more consistent on high-energy days, finishing ${Math.round(energyStats.highEnergyCompletionRate * 100)}% of commitments versus ${Math.round(energyStats.lowEnergyCompletionRate * 100)}% on low-energy days.`,
+      `You were much more consistent on high-energy days, finishing ${Math.round(energyStats.highEnergyCompletionRate * 100)}% of tasks versus ${Math.round(energyStats.lowEnergyCompletionRate * 100)}% on low-energy days.`,
     );
   }
   if (previousWeekDelta != null && previousWeekDelta > 0) {
@@ -576,7 +578,7 @@ export function buildWeeklyReport({
   }
   if (!improvementAreas.length) {
     improvementAreas.push(
-      "Your biggest opportunity is to keep the plan realistic and protect your most important commitments.",
+      "Your biggest opportunity is to keep the plan realistic and protect your most important tasks.",
     );
   }
 
@@ -588,11 +590,11 @@ export function buildWeeklyReport({
       (timeStats.ampleTimeCompletionRate || 0.8) - 0.1
   ) {
     nextWeekFocus =
-      "Protect your limited-time days. Keep the plan intentionally small when you have less than 15 minutes available so your highest-value commitments still get done.";
+      "Protect your limited-time days. Keep the plan intentionally small when you have less than 15 minutes available so your highest-value tasks still get done.";
   } else if (weakestDay && weakestDay.completionRate < 0.6) {
-    nextWeekFocus = `Protect your ${weakestDay.label} rhythm. Your lowest completion was on ${weakestDay.label}, so move the hardest commitment earlier in the day or reduce it for next week.`;
+    nextWeekFocus = `Protect your ${weakestDay.label} rhythm. Your lowest completion was on ${weakestDay.label}, so move the hardest task earlier in the day or reduce it for next week.`;
   } else if (goalRecord.title) {
-    nextWeekFocus = `Keep the plan aligned with ${goalRecord.title}. Focus your effort on the commitments that move this goal forward most consistently.`;
+    nextWeekFocus = `Keep the plan aligned with ${goalRecord.title}. Focus your effort on the tasks that move this goal forward most consistently.`;
   }
 
   return {

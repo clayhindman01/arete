@@ -1,5 +1,6 @@
 import React from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
+import { AppColors } from "@/constants/theme";
 
 type TextFieldProps = {
   placeholder: string;
@@ -23,7 +24,7 @@ export default function TextField({
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor="#64748b"
+        placeholderTextColor={AppColors.subtle}
         multiline={true}
         numberOfLines={7}
         keyboardType={keyboardType}
@@ -39,19 +40,19 @@ const styles = StyleSheet.create({
   },
   input: {
     borderWidth: 1,
-    borderColor: "rgba(148,163,184,0.3)",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    color: "#ecedee",
+    borderColor: AppColors.border,
+    borderRadius: 14,
+    backgroundColor: AppColors.surface,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    color: AppColors.text,
     fontSize: 16,
-    letterSpacing: 1,
   },
   inputError: {
-    borderColor: "#ff6b6b",
+    borderColor: AppColors.danger,
   },
   errorText: {
-    color: "#ff6b6b",
+    color: AppColors.danger,
     fontSize: 12,
     marginTop: 4,
   },

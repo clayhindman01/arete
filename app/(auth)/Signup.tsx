@@ -1,4 +1,7 @@
 import Button from "@/components/ui/Button";
+import AspyrLogo from "@/components/ui/AspyrLogo";
+import PasswordInput from "@/components/ui/PasswordInput";
+import { AppColors } from "@/constants/theme";
 import { signUp } from "@/lib/auth";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
@@ -6,6 +9,7 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Platform,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -20,21 +24,39 @@ export default function SignupScreen() {
   const [confirmPassword, setConfirmPassword] = useState("");
 
   const [error, setError] = useState<ErrorType | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const router = useRouter();
 
-  const handleSignUp = () => {
-    if (password != confirmPassword) {
+  const handleSignUp = async () => {
+    if (isSubmitting) return;
+
+    if (password !== confirmPassword) {
       setError(
         handleError({
           error: "sign up error",
           message: "Passwords do not match.",
         }),
       );
-    } else {
-      setError(null);
-      signUp(email, password).then(() =>
-        router.navigate("/(onboarding)/Onboarding"),
+      return;
+    }
+
+    setError(null);
+    setIsSubmitting(true);
+    try {
+      await signUp(email, password);
+      router.replace("/(onboarding)/Onboarding");
+    } catch (error) {
+      setError(
+        handleError({
+          error: "sign up error",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Unable to create your account. Please try again.",
+        }),
       );
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -44,49 +66,86 @@ export default function SignupScreen() {
       style={styles.container}
     >
       <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-        <View style={styles.inner}>
-          <Text style={styles.subtitle}>Create your account</Text>
+        <ScrollView
+          contentContainerStyle={styles.inner}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.brandRow}>
+            <AspyrLogo size={46} />
+            <View>
+              <Text style={styles.brandName}>ASPYR</Text>
+              <Text style={styles.brandTagline}>GROW AT YOUR OWN PACE</Text>
+            </View>
+          </View>
 
-          <TextInput
-            style={styles.input}
-            value={email}
-            onChangeText={setEmail}
-            placeholder="Email"
-            placeholderTextColor="#64748b"
-            keyboardType="email-address"
-            autoCapitalize="none"
-          />
+          <View style={styles.heading}>
+            <Text style={styles.title}>Start with one small step.</Text>
+            <Text style={styles.subtitle}>
+              Create your account and build a rhythm that works for you.
+            </Text>
+          </View>
 
-          <TextInput
-            style={styles.input}
-            value={password}
-            onChangeText={setPassword}
-            placeholder="Password"
-            placeholderTextColor="#64748b"
-            secureTextEntry
-          />
+          <View style={styles.form}>
+            <Text style={styles.fieldLabel}>Email</Text>
+            <TextInput
+              style={styles.input}
+              value={email}
+              onChangeText={setEmail}
+              placeholder="you@example.com"
+              placeholderTextColor={AppColors.subtle}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              textContentType="emailAddress"
+            />
 
-          <TextInput
-            style={styles.input}
-            value={confirmPassword}
-            onChangeText={setConfirmPassword}
-            placeholder="Confirm Password"
-            placeholderTextColor="#64748b"
-            secureTextEntry
-          />
+            <Text style={styles.fieldLabel}>Password</Text>
+            <PasswordInput
+              style={styles.input}
+              value={password}
+              onChangeText={setPassword}
+              placeholder="Create a password"
+              placeholderTextColor={AppColors.subtle}
+              textContentType="newPassword"
+            />
 
-          {error && <ErrorComponent label={error.message} />}
+            <Text style={styles.fieldLabel}>Confirm password</Text>
+            <PasswordInput
+              style={styles.input}
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+              placeholder="Enter your password again"
+              placeholderTextColor={AppColors.subtle}
+              textContentType="newPassword"
+              onSubmitEditing={() => void handleSignUp()}
+            />
 
-          <Button
-            label="Create Account"
-            type="primary"
-            onPress={() => handleSignUp()}
-          />
+            {error && <ErrorComponent label={error.message} />}
+
+            <Button
+              label={isSubmitting ? "Creating account..." : "Create account"}
+              type="primary"
+              onPress={() => void handleSignUp()}
+              disabled={isSubmitting}
+            />
+
+            <Button
+              label="Back to log in"
+              type="secondary"
+              onPress={() =>
+                router.replace({
+                  pathname: "/(auth)/Login",
+                  params: { shouldShowIntro: "false" },
+                })
+              }
+            />
+          </View>
 
           <Text style={styles.footer}>
-            By creating an account you agree to Aspyr Terms & Privacy Policy
+            By creating an account you agree to Aspyr Terms &amp; Privacy Policy
           </Text>
-        </View>
+        </ScrollView>
       </TouchableWithoutFeedback>
     </KeyboardAvoidingView>
   );
@@ -95,62 +154,76 @@ export default function SignupScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#020617",
+    backgroundColor: AppColors.background,
   },
   inner: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: "center",
-    padding: 20,
+    paddingHorizontal: 24,
+    paddingVertical: 36,
+    width: "100%",
+    maxWidth: 520,
+    alignSelf: "center",
   },
-  title: {
-    fontSize: 32,
-    fontWeight: "600",
-    color: "#fff",
-    textAlign: "center",
-    marginBottom: 6,
-  },
-  subtitle: {
-    fontSize: 24,
-    color: "#94a3b8",
-    textAlign: "center",
-    marginBottom: 20,
-    fontWeight: "600",
-    letterSpacing: 2,
-  },
-  label: {
-    fontSize: 13,
-    color: "#cbd5e1",
-    marginBottom: 6,
-  },
-  input: {
-    backgroundColor: "#020617",
-    borderWidth: 1,
-    borderColor: "rgba(148,163,184,0.3)",
-    borderRadius: 10,
-    padding: 12,
-    color: "#fff",
-    marginBottom: 14,
-    letterSpacing: 1,
-  },
-  dividerRow: {
+  brandRow: {
     flexDirection: "row",
     alignItems: "center",
-    marginVertical: 18,
+    gap: 12,
+    marginBottom: 36,
   },
-  line: {
-    flex: 1,
-    height: 1,
-    backgroundColor: "rgba(148,163,184,0.2)",
+  brandName: {
+    color: AppColors.text,
+    fontSize: 15,
+    fontWeight: "800",
+    letterSpacing: 2.5,
   },
-  dividerText: {
-    color: "#64748b",
-    marginHorizontal: 10,
-    fontSize: 12,
+  brandTagline: {
+    color: AppColors.subtle,
+    fontSize: 9,
+    fontWeight: "700",
+    letterSpacing: 1.1,
+    marginTop: 4,
+  },
+  heading: {
+    marginBottom: 20,
+  },
+  title: {
+    color: AppColors.text,
+    fontSize: 29,
+    fontWeight: "700",
+    letterSpacing: -0.5,
+  },
+  subtitle: {
+    color: AppColors.muted,
+    fontSize: 14,
+    lineHeight: 20,
+    marginTop: 8,
+  },
+  form: {
+    gap: 10,
+  },
+  fieldLabel: {
+    color: AppColors.muted,
+    fontSize: 13,
+    fontWeight: "600",
+    marginTop: 5,
+  },
+  input: {
+    backgroundColor: AppColors.surface,
+    borderWidth: 1,
+    borderColor: AppColors.border,
+    borderRadius: 15,
+    paddingHorizontal: 16,
+    paddingVertical: 15,
+    color: AppColors.text,
+    fontSize: 15,
+    marginBottom: 5,
   },
   footer: {
-    marginTop: 16,
+    marginTop: 25,
     fontSize: 11,
-    color: "#64748b",
+    lineHeight: 17,
+    color: AppColors.subtle,
     textAlign: "center",
   },
 });

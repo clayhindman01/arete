@@ -2,7 +2,6 @@ import HabitsStreaksLayout from "@/components/HabitsStreaksLayout";
 import { ThemedText } from "@/components/themed-text";
 import DailyCheckInTile from "@/components/tiles/DailyCheckInTile";
 import EverythingCompletedTile from "@/components/tiles/EverythingCompletedTile";
-import GoalCard from "@/components/tiles/GoalCard";
 import TodaysPlan from "@/components/tiles/TodaysPlan";
 import WeeklyReportTile from "@/components/tiles/WeeklyReportTile";
 import WelcomeTile from "@/components/tiles/WelcomeTile";
@@ -22,14 +21,22 @@ import {
   hasCompletedDailyCheckInToday,
 } from "@/lib/db";
 import { registerForNotifications } from "@/lib/notifications";
+import { useProfile } from "@/lib/ProfileContext";
 import {
-  cancelCompletionReminder,
-  scheduleDailyNotifications,
+  getReminderPreferences,
+  isReminderResponse,
+  markReminderPromptShown,
+  reminderDestination,
+  reconcileReminders,
+  saveReminderPreferences,
+  wasReminderPromptShown,
 } from "@/lib/scheduleNotifications";
 import { getCurrentDateWithTimezoneOffset } from "@/lib/utils";
 import { Tasks } from "@/types/PlanGeneration";
+import { AppColors } from "@/constants/theme";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
+import { useIsFocused } from "@react-navigation/native";
 import {
   Redirect,
   useFocusEffect,
@@ -37,16 +44,20 @@ import {
   useRouter,
 } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import {
+  Alert,
+  AppState,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import Settings from "./Settings";
 
 // Session-scoped flags to ensure modals only appear once per app session
 let hasShownCheckinModalThisSession = false;
 let hasShownWelcomeModalThisSession = false;
 let hasShownWeeklyReportModalThisSession = false;
-
-type MenuOption = "settings" | "date";
 
 function getPreviousSundaySaturdayWindow(referenceDate = new Date()) {
   const today = new Date(referenceDate);
@@ -80,13 +91,11 @@ export default function Dashboard() {
   }>();
   const [completedTasks, setCompletedTasks] = useState<number>(0);
   const [latentPlan, setLatentPlan] = useState<any | null>(null);
-  const [goal, setGoal] = useState<string | null>(null);
   const [calendarRefreshKey, setCalendarRefreshKey] = useState(0);
   const [calendarStatusOverrides, setCalendarStatusOverrides] = useState<
     Record<string, string>
   >({});
   const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
-  const [selectedMenu, setSelectedMenu] = useState<MenuOption>();
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [showCheckinModal, setShowCheckinModal] = useState(false);
   const [showWelcomeModal, setShowWelcomeModal] = useState(false);
@@ -98,6 +107,17 @@ export default function Dashboard() {
   >(null);
   const [isFirstDayFlag, setIsFirstDayFlag] = useState(false);
   const dailyPlanCompletionTrackedForDay = useRef<string | null>(null);
+  const promptInProgress = useRef(false);
+  const responseInProgress = useRef(false);
+  const { user } = useProfile();
+  const [reminderRefresh, setReminderRefresh] = useState(0);
+  const [foregroundRefresh, setForegroundRefresh] = useState(0);
+  const [reminderStateReady, setReminderStateReady] = useState(false);
+  const [reminderStateUserId, setReminderStateUserId] = useState<string | null>(
+    null,
+  );
+  const notificationResponse = Notifications.useLastNotificationResponse();
+  const isFocused = useIsFocused();
   const router = useRouter();
 
   const showIntro = shouldShowIntro === undefined ? "true" : shouldShowIntro;
@@ -203,45 +223,14 @@ export default function Dashboard() {
     return "partial";
   };
 
-  const handleSelectedMenuPress = (value: MenuOption) => {
-    setSelectedMenu(value);
-  };
-
-  const handleMenuClick = (label: MenuOption) => {
-    setIsMenuOpen(true);
-    handleSelectedMenuPress(label);
-  };
-
   const handleDatePress = (date: string) => {
     setSelectedDate(date);
-    handleMenuClick("date");
-  };
-
-  const testNoifications = async () => {
-    registerForNotifications();
-    const { status } = await Notifications.getPermissionsAsync();
-    if (status !== "granted") {
-      console.log("Notification permission not granted");
-      return;
-    }
-
-    await Notifications.scheduleNotificationAsync({
-      content: {
-        title: "Test Notification",
-        body: "This is a test notification.",
-        sound: true,
-      },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-        seconds: 5, // Trigger after 5 seconds
-      },
-    });
+    setIsMenuOpen(true);
   };
 
   const fetchActivePlan = async () => {
     try {
       const plan = await getActivePlan();
-      setGoal(plan?.goal ?? null);
       await createOrUpdateLatentPlan(plan.plan_json).then(
         async (latentPlan) => {
           setLatentPlan(latentPlan);
@@ -256,6 +245,7 @@ export default function Dashboard() {
               estimated_minutes: task.estimated_minutes ?? 0,
               one_word_description: task.one_word_description ?? "",
               completed: Boolean(task.completed),
+              completed_at: task.completed_at,
             }),
           );
 
@@ -265,19 +255,31 @@ export default function Dashboard() {
       );
     } catch (error) {
       console.error("Error fetching active plan:", error);
-    }
-  };
-
-  const setNotification = async () => {
-    const enabled = await registerForNotifications();
-
-    if (enabled) {
-      await scheduleDailyNotifications();
+      throw error;
     }
   };
 
   useEffect(() => {
-    setNotification();
+    let calendarKey = `${new Date().toDateString()}:${new Date().getTimezoneOffset()}`;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        const now = new Date();
+        calendarKey = `${now.toDateString()}:${now.getTimezoneOffset()}`;
+        setForegroundRefresh((value) => value + 1);
+      }
+    });
+    const timer = setInterval(() => {
+      const now = new Date();
+      const nextKey = `${now.toDateString()}:${now.getTimezoneOffset()}`;
+      if (nextKey !== calendarKey) {
+        calendarKey = nextKey;
+        setForegroundRefresh((value) => value + 1);
+      }
+    }, 60_000);
+    return () => {
+      subscription.remove();
+      clearInterval(timer);
+    };
   }, []);
 
   useEffect(() => {
@@ -293,6 +295,7 @@ export default function Dashboard() {
       const run = async () => {
         try {
           setIsLoading(true);
+          setReminderStateReady(false);
 
           const completed = await hasCompletedDailyCheckInToday();
           if (!active) return;
@@ -302,36 +305,26 @@ export default function Dashboard() {
           if (!active) return;
           await getWeeklyReportAvailability();
           if (!active) return;
+          const created = user?.created_at ? new Date(user.created_at) : null;
+          const now = new Date();
+          const sameDay = Boolean(
+            created &&
+            created.getUTCFullYear() === now.getUTCFullYear() &&
+            created.getUTCMonth() === now.getUTCMonth() &&
+            created.getUTCDate() === now.getUTCDate(),
+          );
+          setIsFirstDayFlag(sameDay);
+          setReminderStateUserId(user?.id ?? null);
+          setReminderStateReady(true);
           setIsLoading(false);
 
           if (!completed) {
-            try {
-              const user = await getCurrentUser();
-              let sameDay = false;
-              if (user && user.created_at) {
-                const created = new Date(user.created_at);
-                const now = new Date();
-                sameDay =
-                  created.getUTCFullYear() === now.getUTCFullYear() &&
-                  created.getUTCMonth() === now.getUTCMonth() &&
-                  created.getUTCDate() === now.getUTCDate();
+            if (sameDay && showIntro === "false") {
+              if (!hasShownWelcomeModalThisSession) {
+                setShowWelcomeModal(true);
+                hasShownWelcomeModalThisSession = true;
               }
-              setIsFirstDayFlag(sameDay);
-
-              if (sameDay && showIntro === "false") {
-                if (!hasShownWelcomeModalThisSession) {
-                  setShowWelcomeModal(true);
-                  hasShownWelcomeModalThisSession = true;
-                }
-              } else if (!sameDay) {
-                if (!hasShownCheckinModalThisSession) {
-                  setShowCheckinModal(true);
-                  hasShownCheckinModalThisSession = true;
-                }
-              }
-            } catch (err) {
-              console.warn("Error checking user creation date", err);
-              // Fallback: show checkin modal if not completed — only once per session
+            } else if (!sameDay) {
               if (!hasShownCheckinModalThisSession) {
                 setShowCheckinModal(true);
                 hasShownCheckinModalThisSession = true;
@@ -348,19 +341,199 @@ export default function Dashboard() {
 
       return () => {
         active = false;
+        setReminderStateReady(false);
       };
-    }, [showIntro]),
+    }, [
+      showIntro,
+      foregroundRefresh,
+      getWeeklyReportAvailability,
+      user?.id,
+      user?.created_at,
+    ]),
   );
+
+  useEffect(() => {
+    if (!user?.id || !reminderStateReady || reminderStateUserId !== user.id)
+      return;
+    let active = true;
+    const userId = user.id;
+    const run = async () => {
+      const preferences = await getReminderPreferences(userId);
+      if (!active) return;
+      await reconcileReminders(userId, preferences, {
+        checkInComplete: dailyCheckInComplete || isFirstDayFlag,
+        hasUnfinishedTasks: todaysTasks.some((task) => !task.completed),
+        weeklyAvailable: weeklyReportAvailable,
+        weeklyViewed: weeklyReportComplete,
+      });
+    };
+    void run().catch((error) =>
+      console.error("Could not reconcile reminders", error),
+    );
+    return () => {
+      active = false;
+    };
+  }, [
+    user?.id,
+    reminderStateReady,
+    reminderStateUserId,
+    reminderRefresh,
+    dailyCheckInComplete,
+    isFirstDayFlag,
+    todaysTasks,
+    weeklyReportAvailable,
+    weeklyReportComplete,
+  ]);
+
+  useEffect(() => {
+    if (
+      Platform.OS === "web" ||
+      !isFocused ||
+      isLoading ||
+      showCheckinModal ||
+      showWelcomeModal ||
+      showWeeklyReportModal ||
+      isMenuOpen ||
+      !user?.id ||
+      !reminderStateReady ||
+      reminderStateUserId !== user.id ||
+      promptInProgress.current
+    )
+      return;
+    const userId = user.id;
+    let active = true;
+    const maybePrompt = async () => {
+      if ((await wasReminderPromptShown(userId)) || !active) return;
+      promptInProgress.current = true;
+      Alert.alert(
+        "Stay on track with reminders",
+        "Get a morning check-in, an evening plan reminder, and a weekly recap when relevant. You can change daily reminder times or turn reminders off in Settings. Reminders may stop if you don't open the app.",
+        [
+          {
+            text: "Not now",
+            style: "cancel",
+            onPress: () => {
+              void markReminderPromptShown(userId)
+                .catch((error) =>
+                  console.error("Could not save reminder choice", error),
+                )
+                .finally(() => {
+                  promptInProgress.current = false;
+                });
+            },
+          },
+          {
+            text: "Enable reminders",
+            onPress: () => {
+              void (async () => {
+                await markReminderPromptShown(userId);
+                const enabled = await registerForNotifications();
+                if (!enabled) {
+                  Alert.alert(
+                    "Notifications are off",
+                    "You can enable reminders later in Settings.",
+                  );
+                  return;
+                }
+                const preferences = await getReminderPreferences(userId);
+                await saveReminderPreferences(userId, {
+                  ...preferences,
+                  enabled: true,
+                });
+                setReminderRefresh((value) => value + 1);
+              })()
+                .catch((error) => {
+                  console.error("Could not enable reminders", error);
+                  Alert.alert(
+                    "Unable to enable reminders",
+                    "Please try again in Settings.",
+                  );
+                })
+                .finally(() => {
+                  promptInProgress.current = false;
+                });
+            },
+          },
+        ],
+        { cancelable: false },
+      );
+    };
+    void maybePrompt().catch((error) => {
+      promptInProgress.current = false;
+      console.error("Could not display reminder prompt", error);
+    });
+    return () => {
+      active = false;
+    };
+  }, [
+    user?.id,
+    isFocused,
+    isLoading,
+    showCheckinModal,
+    showWelcomeModal,
+    showWeeklyReportModal,
+    isMenuOpen,
+    reminderStateReady,
+    reminderStateUserId,
+  ]);
+
+  useEffect(() => {
+    if (!user?.id || !notificationResponse || responseInProgress.current)
+      return;
+    const data = notificationResponse.notification.request.content.data;
+    if (!isReminderResponse(data, user.id)) return;
+    if (!isFocused) {
+      router.navigate("/(tabs)");
+      return;
+    }
+    if (!reminderStateReady || reminderStateUserId !== user.id) return;
+    responseInProgress.current = true;
+    void Notifications.clearLastNotificationResponseAsync()
+      .then(() => {
+        const destination = reminderDestination(
+          data.kind,
+          !dailyCheckInComplete && !isFirstDayFlag,
+          weeklyReportAvailable,
+        );
+        if (destination === "check-in") {
+          router.push({
+            pathname: "/(tabs)/CheckIn",
+            params: {
+              todaysTasks: JSON.stringify(todaysTasks),
+              isDailyCheckInComplete: "false",
+            },
+          });
+        } else if (destination === "weekly") {
+          void openWeeklyRecap();
+        } else {
+          router.navigate("/(tabs)");
+        }
+      })
+      .catch((error) =>
+        console.error("Could not handle reminder response", error),
+      )
+      .finally(() => {
+        responseInProgress.current = false;
+      });
+  }, [
+    user?.id,
+    isFocused,
+    reminderStateReady,
+    reminderStateUserId,
+    notificationResponse,
+    dailyCheckInComplete,
+    isFirstDayFlag,
+    todaysTasks,
+    weeklyReportAvailable,
+    openWeeklyRecap,
+    router,
+  ]);
 
   useEffect(() => {
     const nextCompletedTasks = todaysTasks.filter(
       (task) => task.completed,
     ).length;
     setCompletedTasks(nextCompletedTasks);
-
-    if (todaysTasks.length === nextCompletedTasks && todaysTasks.length > 0) {
-      cancelCompletionReminder();
-    }
 
     const todayKey = getCurrentDateWithTimezoneOffset();
     const isFullyComplete =
@@ -379,18 +552,13 @@ export default function Dashboard() {
   }, [todaysTasks]);
 
   const renderMenuComponent = () => {
-    switch (selectedMenu) {
-      case "settings":
-        return <Settings />;
-      case "date":
-        return selectedDate ? (
-          <DatePlanRecap
-            date={selectedDate}
-            onDateChange={setSelectedDate}
-            latentPlan={latentPlan}
-          />
-        ) : null;
-    }
+    return selectedDate ? (
+      <DatePlanRecap
+        date={selectedDate}
+        onDateChange={setSelectedDate}
+        latentPlan={latentPlan}
+      />
+    ) : null;
   };
 
   // TODO: Implement logic to determine if it's the first day of the plan. For now, returning false as a placeholder.
@@ -404,7 +572,7 @@ export default function Dashboard() {
 
   if (isLoading) {
     return (
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, backgroundColor: AppColors.background }}>
         {/* <ActivityIndicator size="large" color="white" /> */}
         <Loader />
       </View>
@@ -413,11 +581,14 @@ export default function Dashboard() {
 
   if (getCurrentUser != null && todaysTasks) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: "#09090B" }}>
-        <Header handleSettingsClick={() => handleMenuClick("settings")} />
+      <SafeAreaView style={styles.safeArea}>
+        <Header handleSettingsClick={() => router.push("/(tabs)/Settings")} />
         {/* <DailyProgress completed={completedTasks} total={todaysTasks.length} /> */}
-        <ScrollView style={{ marginBottom: -35 }}>
-          <View style={{ padding: 5, paddingVertical: 5, marginBottom: 20 }}>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.dashboardContent}
+        >
+          <View style={styles.dashboardStack}>
             {dailyCheckInComplete && completedTasks === todaysTasks.length && (
               <EverythingCompletedTile />
             )}
@@ -426,37 +597,27 @@ export default function Dashboard() {
               <DailyCheckInTile
                 dailyCheckInComplete={dailyCheckInComplete}
                 setDailyCheckInComplete={setDailyCheckInComplete}
-                todaysTasks={latentPlan}
+                todaysTasks={todaysTasks}
                 handleDailyCheckinMenuPress={() =>
                   router.push("/(tabs)/CheckIn")
                 }
               />
             )}
-            <GoalCard
-              goal={goal}
-              completed={completedTasks}
-              total={todaysTasks.length}
-              onEdit={() => router.push("/plan")}
-            />
-
-            <HabitsStreaksLayout
-              refreshKey={calendarRefreshKey}
-              statusOverrides={calendarStatusOverrides}
-              onDatePress={handleDatePress}
-            />
-
             <TodaysPlan
               aiSummary={aiSummary}
               dailyCheckInComplete={dailyCheckInComplete}
               isFirstDay={isFirstDay}
               todaysTasks={todaysTasks}
-              setTodaysTasks={setTodaysTasks}
-              onTaskToggle={(task, nextValue) => {
+              onManagePlan={() => router.push("/plan")}
+              onTaskToggle={(task, nextValue, taskIndex, completedAt) => {
                 setTodaysTasks((previousTasks) => {
-                  const nextTasks = previousTasks.map((currentTask) =>
-                    currentTask.id === task.id
-                      ? { ...currentTask, completed: nextValue }
-                      : currentTask,
+                  const nextTasks = previousTasks.map(
+                    (currentTask, currentIndex) =>
+                      (task.id
+                        ? currentTask.id === task.id
+                        : currentIndex === taskIndex)
+                        ? { ...currentTask, completed: nextValue, completed_at: completedAt }
+                        : currentTask,
                   );
 
                   const todayKey = getCurrentDateWithTimezoneOffset();
@@ -470,6 +631,12 @@ export default function Dashboard() {
 
                 setCalendarRefreshKey((value) => value + 1);
               }}
+            />
+
+            <HabitsStreaksLayout
+              refreshKey={calendarRefreshKey}
+              statusOverrides={calendarStatusOverrides}
+              onDatePress={handleDatePress}
             />
 
             {dailyCheckInComplete && !isFirstDay() && (
@@ -561,7 +728,7 @@ export default function Dashboard() {
                 {/* <Text style={styles.dash}>-</Text> */}
                 <ThemedText
                   style={{
-                    color: "#A1A1AA",
+                    color: AppColors.muted,
                     marginBottom: 4,
                     textAlign: "center",
                   }}
@@ -575,7 +742,7 @@ export default function Dashboard() {
                 {/* <Text style={styles.dash}>-</Text> */}
                 <ThemedText
                   style={{
-                    color: "#A1A1AA",
+                    color: AppColors.muted,
                     marginBottom: 4,
                     textAlign: "center",
                   }}
@@ -588,7 +755,7 @@ export default function Dashboard() {
                 {/* <Text style={styles.dash}>-</Text> */}
                 <ThemedText
                   style={{
-                    color: "#A1A1AA",
+                    color: AppColors.muted,
                     marginBottom: 8,
                     textAlign: "center",
                   }}
@@ -621,6 +788,18 @@ export default function Dashboard() {
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: AppColors.background,
+  },
+  dashboardContent: {
+    paddingHorizontal: 15,
+    paddingTop: 4,
+    paddingBottom: 30,
+  },
+  dashboardStack: {
+    gap: 8,
+  },
   modalTextContainer: {
     display: "flex",
     flexDirection: "row",
