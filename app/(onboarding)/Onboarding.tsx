@@ -442,8 +442,8 @@ export default function Onboarding() {
         profile.id,
       );
       await refreshProfile();
-      router.push({
-        pathname: "/(tabs)",
+      router.replace({
+        pathname: "/(paywall)",
         params: { shouldShowIntro: "false" },
       });
     } catch (error) {

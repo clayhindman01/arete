@@ -36,12 +36,7 @@ export default function LoginScreen() {
   const logIn = () => {
     signIn(email, password)
       .then(() => {
-        router.replace({
-          pathname: "/(tabs)",
-          params: {
-            shouldShowIntro: "false",
-          },
-        });
+        router.replace("/");
       })
       .catch((error) => {
         setError(

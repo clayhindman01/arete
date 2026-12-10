@@ -100,7 +100,7 @@ export default function TodaysPlan({
         <View style={styles.aiSummaryBox}>
           <View style={styles.summaryIcon}>
             <MaterialCommunityIcons
-              name="sparkles"
+              name="creation"
               color={AppColors.accent}
               size={17}
             />

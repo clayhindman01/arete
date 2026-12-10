@@ -1,13 +1,69 @@
 import { Tabs } from "expo-router";
-import React from "react";
+import { Redirect } from "expo-router";
+import React, { useEffect, useState } from "react";
+import { View } from "react-native";
 
 import { HapticTab } from "@/components/haptic-tab";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import { useProfile } from "@/lib/ProfileContext";
+import {
+  getCustomerInfo,
+  hasActiveEntitlement,
+  initializeRevenueCat,
+  syncRevenueCatUser,
+} from "@/lib/revenuecat";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import type { CustomerInfo } from "react-native-purchases";
 
 export default function TabLayout() {
   const colorScheme = useColorScheme();
+  const { user, loading: profileLoading } = useProfile();
+  const [customerInfo, setCustomerInfo] = useState<CustomerInfo | null>(null);
+  const [accessChecked, setAccessChecked] = useState(false);
+
+  useEffect(() => {
+    if (profileLoading) return;
+
+    let cancelled = false;
+
+    const checkAccess = async () => {
+      setAccessChecked(false);
+      setCustomerInfo(null);
+
+      try {
+        if (!user?.id) {
+          if (!cancelled) setAccessChecked(true);
+          return;
+        }
+
+        await initializeRevenueCat(user.id);
+        await syncRevenueCatUser(user.id);
+        const info = await getCustomerInfo();
+        if (!cancelled) {
+          setCustomerInfo(info);
+        }
+      } catch (error) {
+        console.error("Failed to check RevenueCat access", error);
+      } finally {
+        if (!cancelled) setAccessChecked(true);
+      }
+    };
+
+    void checkAccess();
+    return () => {
+      cancelled = true;
+    };
+  }, [profileLoading, user?.id]);
+
+  if (profileLoading || !accessChecked) {
+    return <View style={{ flex: 1 }} />;
+  }
+
+  if (!user || !hasActiveEntitlement(customerInfo)) {
+    return <Redirect href="/(paywall)" />;
+  }
+
   return (
     <Tabs
       screenOptions={{

@@ -84,6 +84,7 @@ export type WeeklyReportData = {
     moderateTimeCompletionRate: number;
     ampleTimeCompletionRate: number;
     limitedTimeDays: number;
+    ampleTimeDays: number;
     enoughData: boolean;
   };
   obstacleSummary: Array<{
@@ -193,6 +194,7 @@ function getEnergyStats(
     const dateKey = plan.plan_date;
     const checkIn = checkInByDate.get(dateKey);
     const tasks = plan.daily_tasks ?? [];
+    if (!tasks.length) continue;
     const completed = tasks.filter((task) => Boolean(task.completed)).length;
     const total = tasks.length;
     const rate = completionRate(completed, total);
@@ -242,6 +244,7 @@ function getTimeStats(
   for (const plan of dailyPlans) {
     const checkIn = checkInByDate.get(plan.plan_date);
     const tasks = plan.daily_tasks ?? [];
+    if (!tasks.length) continue;
     const completed = tasks.filter((task) => Boolean(task.completed)).length;
     const total = tasks.length;
     const rate = completionRate(completed, total);
@@ -265,6 +268,7 @@ function getTimeStats(
     moderateTimeCompletionRate: avg(moderate),
     ampleTimeCompletionRate: avg(ample),
     limitedTimeDays: limited.length,
+    ampleTimeDays: ample.length,
     enoughData: limited.length > 0 || moderate.length > 0 || ample.length > 0,
   };
 }
@@ -452,12 +456,12 @@ export function buildWeeklyReport({
   });
 
   const filteredDays = dailyCompletion.filter((day) => day.total > 0);
-  const strongestDay = filteredDays.length
+  const strongestDay = filteredDays.some((day) => day.completed > 0)
     ? [...filteredDays].sort(
         (left, right) => right.completionRate - left.completionRate,
       )[0]
     : null;
-  const weakestDay = filteredDays.length
+  const weakestDay = filteredDays.some((day) => day.completed > 0)
     ? [...filteredDays].sort(
         (left, right) => left.completionRate - right.completionRate,
       )[0]
@@ -519,7 +523,7 @@ export function buildWeeklyReport({
   const obstacleSummary = collectObstacleSummary(checkIns);
 
   const previousWeekDelta =
-    previousWeekCompletionRate == null
+    previousWeekCompletionRate == null || totalPlanned === 0
       ? null
       : Number((overallCompletionRate - previousWeekCompletionRate).toFixed(4));
 
@@ -537,7 +541,8 @@ export function buildWeeklyReport({
     );
   }
   if (
-    energyStats.enoughData &&
+    energyStats.highEnergyDays > 0 &&
+    energyStats.lowEnergyDays > 0 &&
     energyStats.highEnergyCompletionRate >
       energyStats.lowEnergyCompletionRate + 0.2
   ) {
@@ -550,14 +555,22 @@ export function buildWeeklyReport({
       `Your completion rate improved from ${Math.round((previousWeekCompletionRate ?? 0) * 100)}% last week to ${Math.round(overallCompletionRate * 100)}% this week.`,
     );
   }
-  if (!wins.length) {
+  if (!wins.length && totalCompleted > 0) {
     wins.push(
-      "You kept a consistent rhythm this week and built momentum over the last seven days.",
+      `You completed ${totalCompleted} of ${totalPlanned} planned tasks this week.`,
     );
   }
 
   const improvementAreas: string[] = [];
-  if (weakestDay && weakestDay.completionRate < 0.6) {
+  if (totalPlanned === 0) {
+    improvementAreas.push(
+      "No tasks were planned this week. Start with a small, manageable task next week.",
+    );
+  } else if (totalCompleted === 0) {
+    improvementAreas.push(
+      "No planned tasks were completed this week. Consider what got in the way and make the next step manageable.",
+    );
+  } else if (weakestDay && weakestDay.completionRate < 0.6) {
     improvementAreas.push(
       `${weakestDay.label} was your weakest day, dropping to ${Math.round(weakestDay.completionRate * 100)}% completion.`,
     );
@@ -568,7 +581,8 @@ export function buildWeeklyReport({
     );
   }
   if (
-    timeStats.enoughData &&
+    timeStats.limitedTimeDays > 0 &&
+    timeStats.ampleTimeDays > 0 &&
     timeStats.limitedTimeCompletionRate <
       timeStats.ampleTimeCompletionRate - 0.15
   ) {
@@ -584,10 +598,17 @@ export function buildWeeklyReport({
 
   let nextWeekFocus =
     "Keep the plan realistic and protect the time you actually have available.";
-  if (
-    timeStats.enoughData &&
+  if (totalPlanned === 0) {
+    nextWeekFocus =
+      "Choose one small task that supports your goal and make time for it next week.";
+  } else if (totalCompleted === 0) {
+    nextWeekFocus =
+      "Start with one manageable task and adjust the plan to fit your time and energy.";
+  } else if (
+    timeStats.limitedTimeDays > 0 &&
+    timeStats.ampleTimeDays > 0 &&
     timeStats.limitedTimeCompletionRate <=
-      (timeStats.ampleTimeCompletionRate || 0.8) - 0.1
+      timeStats.ampleTimeCompletionRate - 0.1
   ) {
     nextWeekFocus =
       "Protect your limited-time days. Keep the plan intentionally small when you have less than 15 minutes available so your highest-value tasks still get done.";

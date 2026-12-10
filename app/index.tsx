@@ -51,6 +51,6 @@ export default function Index() {
     return <Redirect href="/(onboarding)/Onboarding" />;
   }
 
-  // Fully authenticated and onboarded → app.
-  return <Redirect href="/(tabs)" />;
+  // Fully authenticated and onboarded → verify subscription access.
+  return <Redirect href="/(paywall)" />;
 }

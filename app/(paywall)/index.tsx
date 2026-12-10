@@ -85,8 +85,6 @@ export default function PaywallGate() {
   if (!profile?.onboarding_complete) {
     return <Redirect href="/(onboarding)/Onboarding" />;
   }
-  console.log(hasActiveEntitlement(customerInfo));
-
   if (hasActiveEntitlement(customerInfo)) {
     return <Redirect href="/(tabs)" />;
   }

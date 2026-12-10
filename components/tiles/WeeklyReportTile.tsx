@@ -1,5 +1,5 @@
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { AppColors } from "@/constants/theme";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useRouter } from "expo-router";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import Card from "../ui/Card";
@@ -40,7 +40,7 @@ export default function WeeklyReportTile({
           <Text style={styles.title}>Notice your progress</Text>
           <Text style={styles.subtitle}>
             {weeklyReportComplete
-              ? "Your last seven days are ready to revisit."
+              ? "Your last week is ready to revisit."
               : "A snapshot of what worked and what to try next."}
           </Text>
         </View>

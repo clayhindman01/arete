@@ -34,6 +34,7 @@ import {
 import { getCurrentDateWithTimezoneOffset } from "@/lib/utils";
 import { Tasks } from "@/types/PlanGeneration";
 import { AppColors } from "@/constants/theme";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import { useIsFocused } from "@react-navigation/native";
@@ -50,9 +51,10 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
+  Text,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 // Session-scoped flags to ensure modals only appear once per app session
 let hasShownCheckinModalThisSession = false;
@@ -79,6 +81,7 @@ function getPreviousSundaySaturdayWindow(referenceDate = new Date()) {
 }
 
 export default function Dashboard() {
+  const insets = useSafeAreaInsets();
   const [todaysTasks, setTodaysTasks] = useState<Tasks[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [dailyCheckInComplete, setDailyCheckInComplete] =
@@ -581,12 +584,15 @@ export default function Dashboard() {
 
   if (getCurrentUser != null && todaysTasks) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
         <Header handleSettingsClick={() => router.push("/(tabs)/Settings")} />
         {/* <DailyProgress completed={completedTasks} total={todaysTasks.length} /> */}
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.dashboardContent}
+          contentContainerStyle={[
+            styles.dashboardContent,
+            { paddingBottom: 30 + insets.bottom },
+          ]}
         >
           <View style={styles.dashboardStack}>
             {dailyCheckInComplete && completedTasks === todaysTasks.length && (
@@ -663,18 +669,16 @@ export default function Dashboard() {
             <Modal
               visible={showCheckinModal}
               onClose={() => setShowCheckinModal(false)}
-              title="Daily Check-in Available"
               showCloseIcon={true}
             >
-              <ThemedText>
-                A short 30-second daily check-in is available to help you
-                reflect and plan your day.
-              </ThemedText>
-
-              <View style={{ height: 16 }} />
-              <Button
-                label="Start Check-in"
-                type="primary"
+              <AvailabilityPrompt
+                icon="weather-sunny"
+                eyebrow="DAILY RESET"
+                title="Make today fit you."
+                description="Take a moment to check in and shape a plan around your energy and time."
+                detailIcon="clock-outline"
+                detail="About 30 seconds"
+                buttonLabel="Start check-in"
                 onPress={() => {
                   setShowCheckinModal(false);
                   router.push({
@@ -691,18 +695,16 @@ export default function Dashboard() {
             <Modal
               visible={showWeeklyReportModal}
               onClose={() => setShowWeeklyReportModal(false)}
-              title="Weekly recap is ready"
               showCloseIcon={true}
             >
-              <ThemedText>
-                Your weekly recap is ready. It looks back at the previous Sunday
-                through Saturday and highlights how your week went.
-              </ThemedText>
-
-              <View style={{ height: 16 }} />
-              <Button
-                label="View weekly recap"
-                type="primary"
+              <AvailabilityPrompt
+                icon="chart-box-outline"
+                eyebrow="WEEKLY REFLECTION"
+                title="Notice your progress."
+                description="Your weekly recap is ready. Take a look at how your week went and what you can carry forward."
+                detailIcon="calendar-range"
+                detail="Previous Sunday through Saturday"
+                buttonLabel="View weekly recap"
                 onPress={() => {
                   void openWeeklyRecap();
                 }}
@@ -787,6 +789,46 @@ export default function Dashboard() {
   }
 }
 
+function AvailabilityPrompt({
+  icon,
+  eyebrow,
+  title,
+  description,
+  detailIcon,
+  detail,
+  buttonLabel,
+  onPress,
+}: {
+  icon: "weather-sunny" | "chart-box-outline";
+  eyebrow: string;
+  title: string;
+  description: string;
+  detailIcon: "clock-outline" | "calendar-range";
+  detail: string;
+  buttonLabel: string;
+  onPress: () => void;
+}) {
+  return (
+    <View style={styles.availabilityContent}>
+      <View style={styles.availabilityIcon}>
+        <MaterialCommunityIcons name={icon} size={27} color={AppColors.accent} />
+      </View>
+      <Text style={styles.availabilityEyebrow}>{eyebrow}</Text>
+      <Text style={styles.availabilityTitle}>{title}</Text>
+      <Text style={styles.availabilityDescription}>{description}</Text>
+      <View style={styles.availabilityDetail}>
+        <MaterialCommunityIcons
+          name={detailIcon}
+          size={17}
+          color={AppColors.accent}
+        />
+        <Text style={styles.availabilityDetailText}>{detail}</Text>
+      </View>
+      <Button label={buttonLabel} type="primary" onPress={onPress} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
@@ -795,10 +837,57 @@ const styles = StyleSheet.create({
   dashboardContent: {
     paddingHorizontal: 15,
     paddingTop: 4,
-    paddingBottom: 30,
   },
   dashboardStack: {
     gap: 8,
+  },
+  availabilityContent: {
+    paddingHorizontal: 4,
+    paddingBottom: 4,
+  },
+  availabilityIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: AppColors.accentSoft,
+    marginBottom: 22,
+  },
+  availabilityEyebrow: {
+    color: AppColors.accent,
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 1.5,
+    marginBottom: 8,
+  },
+  availabilityTitle: {
+    color: AppColors.text,
+    fontSize: 26,
+    fontWeight: "700",
+    lineHeight: 32,
+    marginBottom: 10,
+  },
+  availabilityDescription: {
+    color: AppColors.muted,
+    fontSize: 15,
+    lineHeight: 23,
+  },
+  availabilityDetail: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 20,
+    marginBottom: 20,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: AppColors.border,
+  },
+  availabilityDetailText: {
+    flex: 1,
+    color: AppColors.muted,
+    fontSize: 13,
+    lineHeight: 19,
   },
   modalTextContainer: {
     display: "flex",

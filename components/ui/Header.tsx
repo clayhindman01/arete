@@ -1,4 +1,3 @@
-import AspyrLogo from "@/components/ui/AspyrLogo";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { AppColors } from "@/constants/theme";
@@ -8,20 +7,22 @@ export default function Header({
 }: {
   handleSettingsClick: () => void;
 }) {
-  const today = new Date().toLocaleDateString("en-US", {
+  const now = new Date();
+  const today = now.toLocaleDateString("en-US", {
     weekday: "long",
     month: "long",
     day: "numeric",
   });
+  const hour = now.getHours();
+  const greeting =
+    hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 
   return (
     <View style={styles.container}>
-      <View style={styles.brandRow}>
-        <AspyrLogo size={42} />
-        <View>
-          <Text style={styles.brandName}>ASPYR</Text>
-          <Text style={styles.dateText}>{today}</Text>
-        </View>
+      <View style={styles.headerCopy}>
+        <Text style={styles.brandName}>ASPYR</Text>
+        <Text style={styles.greeting}>{greeting}</Text>
+        <Text style={styles.dateText}>{today}</Text>
       </View>
 
       <TouchableOpacity
@@ -46,21 +47,24 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 14,
   },
-  brandRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
+  headerCopy: {
+    gap: 2,
   },
   brandName: {
-    color: AppColors.text,
-    fontSize: 16,
+    color: AppColors.accent,
+    fontSize: 9,
     fontWeight: "800",
-    letterSpacing: 2.5,
+    letterSpacing: 2,
+  },
+  greeting: {
+    color: AppColors.text,
+    fontSize: 21,
+    fontWeight: "700",
+    lineHeight: 25,
   },
   dateText: {
     color: AppColors.muted,
     fontSize: 12,
-    marginTop: 3,
   },
   settingsButton: {
     width: 42,

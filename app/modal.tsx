@@ -143,6 +143,9 @@ export default function ModalScreen() {
 
   const insightText = useMemo(() => {
     if (!report) return "Your weekly review is ready.";
+    if (report.plannedTotal === 0) {
+      return "No tasks were planned this week. A fresh start is always possible.";
+    }
     return `You completed ${formatPercent(report.overallCompletionRate)} of your planned tasks this week.`;
   }, [report]);
 
@@ -207,11 +210,14 @@ export default function ModalScreen() {
 
         <View style={styles.primaryCard}>
           <Text style={styles.primaryMetric}>
-            {formatPercent(report.overallCompletionRate)}
+            {report.plannedTotal > 0
+              ? formatPercent(report.overallCompletionRate)
+              : "—"}
           </Text>
           <Text style={styles.primarySubtext}>
-            {report.completedTotal} of {report.plannedTotal} tasks
-            completed
+            {report.plannedTotal > 0
+              ? `${report.completedTotal} of ${report.plannedTotal} tasks completed`
+              : "No tasks planned"}
           </Text>
         </View>
 
@@ -232,11 +238,12 @@ export default function ModalScreen() {
                   />
                 </View>
                 <Text style={styles.dayValue}>
-                  {formatPercent(day.completionRate)}
+                  {day.total > 0 ? formatPercent(day.completionRate) : "—"}
                 </Text>
               </View>
             ))}
           </View>
+          <Text style={styles.inlineText}>— No tasks planned</Text>
           <Text style={styles.inlineText}>
             <Text style={styles.inlineLabel}>Strongest day:</Text>{" "}
             {report.strongestDay
@@ -253,6 +260,9 @@ export default function ModalScreen() {
 
         <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>Task performance</Text>
+          {report.bestCommitments.length === 0 && (
+            <Text style={styles.inlineText}>No tasks planned this week.</Text>
+          )}
           {report.bestCommitments.slice(0, 3).map((commitment) => (
             <View key={commitment.title} style={styles.rowItem}>
               <Text style={styles.rowTitle}>{commitment.title}</Text>
@@ -272,12 +282,17 @@ export default function ModalScreen() {
 
         <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>Check-in insights</Text>
-          <Text style={styles.inlineText}>
-            <Text style={styles.inlineLabel}>Plan quality:</Text>{" "}
-            {report.planQuality.goodCount} positive plans vs{" "}
-            {report.planQuality.badCount} rough ones.
-          </Text>
-          {report.energyStats.enoughData && (
+          {report.planQuality.goodCount + report.planQuality.badCount > 0 ? (
+            <Text style={styles.inlineText}>
+              <Text style={styles.inlineLabel}>Plan quality:</Text>{" "}
+              {report.planQuality.goodCount} positive plans vs{" "}
+              {report.planQuality.badCount} rough ones.
+            </Text>
+          ) : (
+            <Text style={styles.inlineText}>No check-ins recorded this week.</Text>
+          )}
+          {report.energyStats.highEnergyDays > 0 &&
+            report.energyStats.lowEnergyDays > 0 && (
             <Text style={styles.inlineText}>
               <Text style={styles.inlineLabel}>Energy:</Text> You completed{" "}
               {formatPercent(report.energyStats.highEnergyCompletionRate)} on
@@ -286,12 +301,14 @@ export default function ModalScreen() {
               low-energy days.
             </Text>
           )}
-          {report.timeStats.enoughData && (
+          {report.timeStats.limitedTimeDays > 0 &&
+            report.timeStats.ampleTimeDays > 0 && (
             <Text style={styles.inlineText}>
-              <Text style={styles.inlineLabel}>Time:</Text> Limited-time days
-              were noticeably harder at{" "}
+              <Text style={styles.inlineLabel}>Time:</Text> You completed{" "}
               {formatPercent(report.timeStats.limitedTimeCompletionRate)}{" "}
-              completion.
+              on limited-time days versus{" "}
+              {formatPercent(report.timeStats.ampleTimeCompletionRate)} on
+              days with ample time.
             </Text>
           )}
           {report.obstacleSummary.length > 0 && (
@@ -305,6 +322,11 @@ export default function ModalScreen() {
 
         <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>Wins</Text>
+          {report.wins.length === 0 && (
+            <Text style={styles.inlineText}>
+              No completed tasks to celebrate this week. Every week is a new opportunity.
+            </Text>
+          )}
           {report.wins.map((win, index) => (
             <Text key={`${win}-${index}`} style={styles.bulletText}>
               • {win}
@@ -326,7 +348,7 @@ export default function ModalScreen() {
           <Text style={styles.focusText}>{report.nextWeekFocus}</Text>
         </View>
 
-        {report.previousWeekCompletionRate != null && (
+        {report.previousWeekCompletionRate != null && report.plannedTotal > 0 && (
           <View style={styles.sectionCard}>
             <Text style={styles.sectionTitle}>Compared with last week</Text>
             <Text style={styles.inlineText}>
